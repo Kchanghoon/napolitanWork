@@ -1,0 +1,162 @@
+
+# ==========================================
+# Unity Generated Folders
+# ==========================================
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emory[Cc]aptures/
+[Rr]ecordings/
+
+.utmp/
+*.log
+
+# ==========================================
+# Unity Build Files
+# ==========================================
+/*_BackUpThisFolder_ButDontShipItWithYourGame/
+/*_BurstDebugInformation_DoNotShip/
+*.apk
+*.aab
+*.obb
+*.unitypackage
+*.unitypackage.meta
+*.app
+
+# ==========================================
+# Visual Studio / Rider / IDE
+# ==========================================
+.vs/
+.gradle/
+.consulo/
+.idea/
+
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vsconfig
+*.DotSettings.user
+
+ExportedObj/
+
+# ==========================================
+# Unity Generated Meta Files
+# ==========================================
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# ==========================================
+# Crash Reports
+# ==========================================
+sysinfo.txt
+.dirstamp
+mono_crash.*
+tmpinst-dir.stamp
+
+# ==========================================
+# Unity Plugins / Tools
+# ==========================================
+/[Aa]ssets/Plugins/Editor/JetBrains*
+
+# ==========================================
+# Blender
+# ==========================================
+/[Aa]ssets/**/*.blend1
+/[Aa]ssets/**/*.blend1.meta
+
+# ==========================================
+# TouchDesigner
+# ==========================================
+/[Aa]ssets/**/TDImportCache/
+/[Aa]ssets/**/TDImportCache.meta
+
+# ==========================================
+# Unity Crash Recovery
+# ==========================================
+/[Aa]ssets/_Recovery/
+/[Aa]ssets/_Recovery.meta
+
+# ==========================================
+# Addressables
+# ==========================================
+/[Aa]ssets/AddressableAssetsData/*/addressables_content_state.bin
+/[Aa]ssets/AddressableAssetsData/*/addressables_content_state.bin.meta
+/[Aa]ssets/AddressableAssetsData/link.xml
+/[Aa]ssets/AddressableAssetsData/link.xml.meta
+/[Aa]ssets/Addressables_Temp/
+/[Aa]ssets/Addressables_Temp.meta
+/[Aa]ssets/StreamingAssets/aa/
+/[Aa]ssets/StreamingAssets/aa.meta
+/ServerData/
+
+# ==========================================
+# External Dependency Manager
+# ==========================================
+/[Aa]ssets/GeneratedLocalRepo/
+/[Aa]ssets/GeneratedLocalRepo.meta
+
+# ==========================================
+# Android Gradle
+# ==========================================
+/[Aa]ssets/Plugins/Android/**/*.gradle.backup*
+/[Aa]ssets/Plugins/Android/**/local.properties
+
+# ==========================================
+# Unity Test Framework
+# ==========================================
+/[Aa]ssets/Resources/PerformanceTestRunInfo.json
+/[Aa]ssets/Resources/PerformanceTestRunInfo.json.meta
+/[Aa]ssets/Resources/PerformanceTestRunSettings.json
+/[Aa]ssets/Resources/PerformanceTestRunSettings.json.meta
+/[Aa]ssets/InitTestScene*.unity
+/[Aa]ssets/InitTestScene*.unity.meta
+
+# ==========================================
+# Visual Scripting
+# ==========================================
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Core/Property Providers/
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Core/Property Providers.meta
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db
+/[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db.meta
+
+# ==========================================
+# UI Toolkit
+# ==========================================
+/UIElementsSchema/
+
+# ==========================================
+# Unity Scene Dependency Cache
+# ==========================================
+/[Aa]ssets/[Ss]ceneDependencyCache*
+
+# ==========================================
+# OS Generated Files
+# ==========================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==========================================
+# Temporary Files
+# ==========================================
+*.bak
+*.swp
+*.orig
+*~
