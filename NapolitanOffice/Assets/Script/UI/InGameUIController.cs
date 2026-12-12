@@ -66,7 +66,16 @@ namespace Napolitan.UI
 
         public void BindEngine(GameEngine engine)
         {
+            if (_engine != null)
+            {
+                _engine.OnTextOutput -= HandleTextOutput;
+                _engine.OnStateUpdated -= RefreshAllUI;
+                _engine.OnRuleMutated -= HandleRuleMutated;
+                _engine.OnGameEnded -= HandleGameEnded;
+            }
+
             _engine = engine;
+            ClearLogs();
 
             _engine.OnTextOutput += HandleTextOutput;
             _engine.OnStateUpdated += RefreshAllUI;
@@ -117,8 +126,17 @@ namespace Napolitan.UI
                 if (imgCutscene != null) imgCutscene.gameObject.SetActive(false);
                 ClearLogs();
                 modalEnding.SetActive(false);
-                _engine.StartNewGame();
-                fxController?.PlayThemeBgm(_engine.Bundle.themeID);
+
+                var meta = FindAnyObjectByType<MetaUIController>();
+                if (meta != null)
+                {
+                    meta.ShowTitleScreen();
+                }
+                else
+                {
+                    _engine.StartNewGame();
+                    fxController?.PlayThemeBgm(_engine.Bundle.themeID);
+                }
             });
         }
 

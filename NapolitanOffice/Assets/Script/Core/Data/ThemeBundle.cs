@@ -92,6 +92,9 @@ namespace Napolitan.Core.Data
     [Serializable]
     public class ThemeConfig
     {
+        public string title => !string.IsNullOrEmpty(themeName) ? themeName : themeID;
+        public string subtitle;
+
         public string themeID;
         public string themeName;
         public string version;

@@ -6,6 +6,7 @@ namespace Napolitan.Core.Data
 {
     public class ThemeRepository
     {
+        public IEnumerable<ThemeBundle> GetAllThemes() => _loadedBundles.Values;
         private const string THEME_RESOURCE_ROOT = "Themes";
         private readonly Dictionary<string, ThemeBundle> _loadedBundles = new Dictionary<string, ThemeBundle>();
 

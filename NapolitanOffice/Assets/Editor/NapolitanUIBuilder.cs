@@ -30,7 +30,7 @@ public static class NapolitanUIBuilder
         Button btnPrefab = CreateActionButtonPrefab();
 
         // 2. EventSystem 확인
-        if (Object.FindObjectOfType<EventSystem>() == null)
+        if (Object.FindAnyObjectByType<EventSystem>() == null)
         {
             var esGo = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
             Undo.RegisterCreatedObjectUndo(esGo, "Create EventSystem");
