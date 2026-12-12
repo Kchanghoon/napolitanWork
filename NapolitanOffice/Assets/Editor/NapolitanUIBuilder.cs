@@ -1,5 +1,4 @@
 #if UNITY_EDITOR
-using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -11,23 +10,32 @@ public static class NapolitanUIBuilder
 {
     private const string PREFAB_DIR = "Assets/Prefabs/UI";
 
+    // 공포 게임 다크 팔레트
+    private static readonly Color ColBgDeep = new Color(0.03f, 0.03f, 0.04f, 1.00f);
+    private static readonly Color ColPanelDark = new Color(0.07f, 0.08f, 0.10f, 0.96f);
+    private static readonly Color ColBtnNormal = new Color(0.12f, 0.14f, 0.17f, 1.00f);
+    private static readonly Color ColBtnAccent = new Color(0.24f, 0.10f, 0.12f, 1.00f); // 핏빛 포인트 버튼
+    private static readonly Color ColBorderLine = new Color(0.25f, 0.27f, 0.32f, 0.65f);
+    private static readonly Color ColTextMain = new Color(0.90f, 0.91f, 0.93f, 1.00f);
+    private static readonly Color ColTextAccent = new Color(0.90f, 0.30f, 0.34f, 1.00f);
+
     [MenuItem("Napolitan/Build InGame UI (1080x1920)")]
     public static void BuildAll()
     {
         EnsureFolder(PREFAB_DIR);
 
-        // 1. 프리팹 2종 자동 생성
+        // 1. 프리팹 2종 재생성 (폭 확장 대응)
         TMP_Text logPrefab = CreateLogLinePrefab();
         Button btnPrefab = CreateActionButtonPrefab();
 
-        // 2. EventSystem 확인 및 생성
+        // 2. EventSystem 확인
         if (Object.FindObjectOfType<EventSystem>() == null)
         {
             var esGo = new GameObject("EventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
             Undo.RegisterCreatedObjectUndo(esGo, "Create EventSystem");
         }
 
-        // 3. 기존 Canvas가 있다면 정리 후 새로 생성
+        // 3. 기존 Canvas 교체
         var oldCanvas = GameObject.Find("NapolitanCanvas");
         if (oldCanvas != null) Undo.DestroyObjectImmediate(oldCanvas);
 
@@ -45,95 +53,123 @@ public static class NapolitanUIBuilder
         var controller = canvasGo.AddComponent<InGameUIController>();
 
         // 4. SafeAreaPanel
-        var safePanel = CreatePanel(canvasGo.transform, "SafeAreaPanel", new Color(0.05f, 0.06f, 0.08f, 1f));
+        var safePanel = CreatePanel(canvasGo.transform, "SafeAreaPanel", ColBgDeep);
         SetStretch(safePanel, 0, 0, 0, 0);
         safePanel.gameObject.AddComponent<SafeAreaFitter>();
 
-        // ── 1) TopHudPanel (상단 140px) ──
-        var topHud = CreatePanel(safePanel, "TopHudPanel", new Color(0.09f, 0.11f, 0.14f, 0.95f));
+        // ── 1) 상단 HUD 바 (Height: 120px) ──
+        var topHud = CreatePanel(safePanel, "TopHudPanel", ColPanelDark);
         topHud.anchorMin = new Vector2(0, 1);
         topHud.anchorMax = new Vector2(1, 1);
         topHud.pivot = new Vector2(0.5f, 1);
-        topHud.sizeDelta = new Vector2(0, 140);
+        topHud.sizeDelta = new Vector2(0, 120);
         topHud.anchoredPosition = Vector2.zero;
+        AddOutline(topHud.gameObject, ColBorderLine);
 
         var hLayout = topHud.gameObject.AddComponent<HorizontalLayoutGroup>();
-        hLayout.padding = new RectOffset(24, 24, 15, 15);
-        hLayout.spacing = 14;
+        hLayout.padding = new RectOffset(28, 28, 16, 16);
+        hLayout.spacing = 12;
         hLayout.childAlignment = TextAnchor.MiddleCenter;
-        hLayout.childForceExpandWidth = true;
+        hLayout.childControlWidth = true;
+        hLayout.childControlHeight = true;
+        hLayout.childForceExpandWidth = false;
         hLayout.childForceExpandHeight = true;
 
-        var txtRoom = CreateText(topHud, "Txt_RoomName", "경비실", 30, TextAlignmentOptions.Left);
-        var txtTime = CreateText(topHud, "Txt_Time", "01:00", 30, TextAlignmentOptions.Center);
-        var txtAp = CreateText(topHud, "Txt_Ap", "AP 100/100", 28, TextAlignmentOptions.Center);
-        var btnRule = CreateInlineButton(topHud, "Btn_Rulebook", "수칙서", 26);
-        var btnMap = CreateInlineButton(topHud, "Btn_Map", "지도", 26);
-        var btnBag = CreateInlineButton(topHud, "Btn_Bag", "가방", 26);
+        var txtRoom = CreateText(topHud, "Txt_RoomName", "경비실", 32, TextAlignmentOptions.Left);
+        txtRoom.fontStyle = FontStyles.Bold;
+        AddLayoutElement(txtRoom.gameObject, flexibleWidth: 1.4f);
 
-        // ── 2) MainStagePanel (중앙 영역: Top 140, Bottom 560) ──
-        var mainStage = CreatePanel(safePanel, "MainStagePanel", new Color(0.04f, 0.05f, 0.07f, 1f));
-        SetStretch(mainStage, 0, 560, 0, 140);
+        var txtTime = CreateText(topHud, "Txt_Time", "01:00", 32, TextAlignmentOptions.Center);
+        txtTime.color = ColTextAccent;
+        txtTime.fontStyle = FontStyles.Bold;
+        AddLayoutElement(txtTime.gameObject, preferredWidth: 130);
+
+        var txtAp = CreateText(topHud, "Txt_Ap", "AP 100/100", 28, TextAlignmentOptions.Center);
+        AddLayoutElement(txtAp.gameObject, preferredWidth: 190);
+
+        var btnRule = CreateInlineButton(topHud, "Btn_Rulebook", "수칙서", 26, ColBtnAccent);
+        AddLayoutElement(btnRule.gameObject, preferredWidth: 125);
+
+        var btnMap = CreateInlineButton(topHud, "Btn_Map", "지도", 26, ColBtnNormal);
+        AddLayoutElement(btnMap.gameObject, preferredWidth: 105);
+
+        var btnBag = CreateInlineButton(topHud, "Btn_Bag", "가방", 26, ColBtnNormal);
+        AddLayoutElement(btnBag.gameObject, preferredWidth: 105);
+
+        // ── 2) 일러스트 비주얼 스테이지 (상단 120px 아래 ~ 높이 540px: 16:9 와이드 일러스트 영역) ──
+        var visualStage = CreatePanel(safePanel, "VisualStagePanel", new Color(0.02f, 0.02f, 0.03f, 1f));
+        visualStage.anchorMin = new Vector2(0, 1);
+        visualStage.anchorMax = new Vector2(1, 1);
+        visualStage.pivot = new Vector2(0.5f, 1);
+        visualStage.sizeDelta = new Vector2(0, 540);
+        visualStage.anchoredPosition = new Vector2(0, -120);
+        AddOutline(visualStage.gameObject, ColBorderLine);
 
         var bgGo = new GameObject("Img_Background", typeof(RectTransform), typeof(Image));
-        bgGo.transform.SetParent(mainStage, false);
-        var bgRect = bgGo.GetComponent<RectTransform>();
-        SetStretch(bgRect, 0, 0, 0, 0);
+        bgGo.transform.SetParent(visualStage, false);
+        SetStretch(bgGo.GetComponent<RectTransform>(), 0, 0, 0, 0);
         var imgBg = bgGo.GetComponent<Image>();
-        imgBg.color = new Color(1, 1, 1, 0.22f); // 텍스트 가독성을 위해 배경 반투명 톤다운
+        imgBg.color = Color.white;
         imgBg.preserveAspect = true;
+        imgBg.raycastTarget = false;
 
-        var (scrollLog, logContent) = CreateScrollView(mainStage, "Scroll_NarrativeLog", 28);
-        SetStretch(scrollLog.GetComponent<RectTransform>(), 20, 20, 20, 20);
+        // 비주얼 스테이지 하단 그라데이션 느낌의 구분선
+        var divider = CreatePanel(visualStage, "BottomDivider", ColBorderLine);
+        divider.anchorMin = new Vector2(0, 0);
+        divider.anchorMax = new Vector2(1, 0);
+        divider.pivot = new Vector2(0.5f, 0);
+        divider.sizeDelta = new Vector2(0, 3);
 
-        // ── 3) BottomControlPanel (하단 560px) ──
-        var bottomPanel = CreatePanel(safePanel, "BottomControlPanel", new Color(0.08f, 0.09f, 0.12f, 0.98f));
+        // ── 3) 중앙 내러티브 로그 영역 (Top 660px ~ Bottom 480px) ──
+        var logPanel = CreatePanel(safePanel, "NarrativePanel", new Color(0.04f, 0.045f, 0.06f, 1f));
+        SetStretch(logPanel, 0, 480, 0, 660);
+
+        var (scrollLog, logContent) = CreateScrollView(logPanel, "Scroll_NarrativeLog", 26, new RectOffset(36, 36, 28, 28));
+        SetStretch(scrollLog.GetComponent<RectTransform>(), 0, 0, 0, 0);
+
+        // ── 4) 하단 컨트롤 패널 (Height: 480px) ──
+        var bottomPanel = CreatePanel(safePanel, "BottomControlPanel", ColPanelDark);
         bottomPanel.anchorMin = new Vector2(0, 0);
         bottomPanel.anchorMax = new Vector2(1, 0);
         bottomPanel.pivot = new Vector2(0.5f, 0);
-        bottomPanel.sizeDelta = new Vector2(0, 560);
+        bottomPanel.sizeDelta = new Vector2(0, 480);
         bottomPanel.anchoredPosition = Vector2.zero;
+        AddOutline(bottomPanel.gameObject, ColBorderLine);
 
-        // ChoiceGroup
+        // ChoiceGroup (선택지 모드)
         var choiceGroup = CreatePanel(bottomPanel, "ChoiceGroup", Color.clear);
-        SetStretch(choiceGroup, 24, 24, 24, 24);
+        SetStretch(choiceGroup, 32, 24, 32, 24);
         var choiceVlg = choiceGroup.gameObject.AddComponent<VerticalLayoutGroup>();
-        choiceVlg.spacing = 16;
+        choiceVlg.spacing = 14;
         choiceVlg.childAlignment = TextAnchor.MiddleCenter;
+        choiceVlg.childControlWidth = true;   // 가로 꽉 채움 핵심
+        choiceVlg.childControlHeight = true;
         choiceVlg.childForceExpandWidth = true;
         choiceVlg.childForceExpandHeight = false;
         choiceGroup.gameObject.SetActive(false);
 
-        // IdleActionGroup
+        // IdleActionGroup (일반 탐색/이동 모드)
         var idleGroup = CreatePanel(bottomPanel, "IdleActionGroup", Color.clear);
-        SetStretch(idleGroup, 24, 24, 24, 24);
+        SetStretch(idleGroup, 32, 24, 32, 24);
 
-        var (scrollAct, actContent) = CreateScrollView(idleGroup, "Scroll_Actions", 14);
-        SetStretch(scrollAct.GetComponent<RectTransform>(), 0, 130, 0, 0);
+        var (scrollAct, actContent) = CreateScrollView(idleGroup, "Scroll_Actions", 14, new RectOffset(0, 0, 0, 8));
+        SetStretch(scrollAct.GetComponent<RectTransform>(), 0, 120, 0, 0);
 
-        var btnQuickMove = CreateInlineButton(idleGroup, "Btn_QuickMove", "다른 구역으로 이동하기", 32);
+        var btnQuickMove = CreateInlineButton(idleGroup, "Btn_QuickMove", "다른 구역으로 이동하기", 30, ColBtnAccent);
         var qmRect = btnQuickMove.GetComponent<RectTransform>();
         qmRect.anchorMin = new Vector2(0, 0);
         qmRect.anchorMax = new Vector2(1, 0);
         qmRect.pivot = new Vector2(0.5f, 0);
-        qmRect.sizeDelta = new Vector2(0, 110);
+        qmRect.sizeDelta = new Vector2(0, 100);
         qmRect.anchoredPosition = Vector2.zero;
-        btnQuickMove.GetComponent<Image>().color = new Color(0.18f, 0.28f, 0.42f, 1f);
 
-        // ── 4) Modals 4종 ──
-        // 4-1. 수칙서 모달
-        var (modalRule, ruleBody, btnCloseRule) = CreateTextModal(safePanel, "Modal_Rulebook", "근무 수칙서", "확인 (닫기)");
-
-        // 4-2. 지도 모달
-        var (modalMap, mapListRoot, btnCloseMap) = CreateListModal(safePanel, "Modal_Map", "이동할 구역 선택", "취소");
-
-        // 4-3. 가방(아이템/흔적) 모달
+        // ── 5) 모달 팝업 4종 (완전 불투명 다크 윈도우) ──
+        var (modalRule, ruleBody, btnCloseRule) = CreateTextModal(safePanel, "Modal_Rulebook", "근무 수칙서", "숙지 완료 (닫기)");
+        var (modalMap, mapListRoot, btnCloseMap) = CreateListModal(safePanel, "Modal_Map", "이동할 구역 선택", "닫기");
         var (modalBag, bagItemRoot, txtBagLogs, btnCloseBag) = CreateBagModal(safePanel);
-
-        // 4-4. 엔딩 모달
         var (modalEnd, endTitle, endBody, endFooter, btnRestart) = CreateEndingModal(safePanel);
 
-        // 5. SerializedObject를 통해 InGameUIController의 모든 슬롯 자동 연결
+        // 6. SerializedObject 자동 바인딩
         var so = new SerializedObject(controller);
         so.FindProperty("txtRoomName").objectReferenceValue = txtRoom;
         so.FindProperty("txtTime").objectReferenceValue = txtTime;
@@ -175,7 +211,7 @@ public static class NapolitanUIBuilder
         so.ApplyModifiedPropertiesWithoutUndo();
 
         Selection.activeGameObject = canvasGo;
-        Debug.Log("<color=#4ADE80>[NapolitanUIBuilder] 1080x1920 인게임 UI 계층과 프리팹 2종, 슬롯 연결이 모두 완료되었습니다!</color>");
+        Debug.Log("<color=#4ADE80>[NapolitanUIBuilder] 공포 게임 와이드 레이아웃(1080x1920) 빌드가 완료되었습니다!</color>");
     }
 
     // ───────────────────────── 헬퍼 메서드 ─────────────────────────
@@ -195,13 +231,19 @@ public static class NapolitanUIBuilder
 
     private static TMP_Text CreateLogLinePrefab()
     {
-        var go = new GameObject("LogLinePrefab", typeof(RectTransform), typeof(TextMeshProUGUI));
+        var go = new GameObject("LogLinePrefab", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(ContentSizeFitter));
         var tmp = go.GetComponent<TextMeshProUGUI>();
-        tmp.fontSize = 34;
-        tmp.lineSpacing = 14f;
-        tmp.color = new Color(0.93f, 0.94f, 0.96f, 1f);
+        tmp.fontSize = 32;
+        tmp.lineSpacing = 16f;
+        tmp.color = ColTextMain;
         tmp.alignment = TextAlignmentOptions.TopLeft;
         tmp.textWrappingMode = TextWrappingModes.Normal;
+        tmp.raycastTarget = false;
+
+        var csf = go.GetComponent<ContentSizeFitter>();
+        csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
         string path = $"{PREFAB_DIR}/LogLinePrefab.prefab";
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
         Object.DestroyImmediate(go);
@@ -211,13 +253,17 @@ public static class NapolitanUIBuilder
     private static Button CreateActionButtonPrefab()
     {
         var go = new GameObject("ActionButtonPrefab", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-        go.GetComponent<Image>().color = new Color(0.16f, 0.19f, 0.24f, 1f);
-        var le = go.GetComponent<LayoutElement>();
-        le.minHeight = 105;
-        le.preferredHeight = 105;
+        go.GetComponent<Image>().color = ColBtnNormal;
+        AddOutline(go, ColBorderLine);
 
-        var txt = CreateText(go.transform, "Label", "선택지 버튼", 30, TextAlignmentOptions.Center);
-        SetStretch(txt.rectTransform, 20, 10, 20, 10);
+        var le = go.GetComponent<LayoutElement>();
+        le.minHeight = 96;
+        le.preferredHeight = 96;
+        le.flexibleWidth = 1f;
+
+        var txt = CreateText(go.transform, "Label", "선택지 버튼", 29, TextAlignmentOptions.Center);
+        txt.raycastTarget = false;
+        SetStretch(txt.rectTransform, 24, 8, 24, 8);
 
         string path = $"{PREFAB_DIR}/ActionButtonPrefab.prefab";
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
@@ -245,6 +291,20 @@ public static class NapolitanUIBuilder
         rt.offsetMax = new Vector2(-right, -top);
     }
 
+    private static void AddOutline(GameObject go, Color color)
+    {
+        var outline = go.AddComponent<Outline>();
+        outline.effectColor = color;
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+    }
+
+    private static void AddLayoutElement(GameObject go, float preferredWidth = -1, float flexibleWidth = -1)
+    {
+        var le = go.AddComponent<LayoutElement>();
+        if (preferredWidth >= 0) le.preferredWidth = preferredWidth;
+        if (flexibleWidth >= 0) le.flexibleWidth = flexibleWidth;
+    }
+
     private static TMP_Text CreateText(Transform parent, string name, string content, float size, TextAlignmentOptions align)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -253,36 +313,39 @@ public static class NapolitanUIBuilder
         tmp.text = content;
         tmp.fontSize = size;
         tmp.alignment = align;
-        tmp.color = Color.white;
+        tmp.color = ColTextMain;
         tmp.textWrappingMode = TextWrappingModes.Normal;
         return tmp;
     }
 
-    private static Button CreateInlineButton(Transform parent, string name, string label, float fontSize)
+    private static Button CreateInlineButton(Transform parent, string name, string label, float fontSize, Color bgColor)
     {
         var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
         go.transform.SetParent(parent, false);
-        go.GetComponent<Image>().color = new Color(0.20f, 0.23f, 0.29f, 1f);
+        go.GetComponent<Image>().color = bgColor;
+        AddOutline(go, ColBorderLine);
 
         var txt = CreateText(go.transform, "Label", label, fontSize, TextAlignmentOptions.Center);
+        txt.raycastTarget = false;
         SetStretch(txt.rectTransform, 10, 6, 10, 6);
         return go.GetComponent<Button>();
     }
 
-    private static (ScrollRect, RectTransform) CreateScrollView(Transform parent, string name, float spacing)
+    private static (ScrollRect, RectTransform) CreateScrollView(Transform parent, string name, float spacing, RectOffset padding)
     {
         var svGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(ScrollRect));
         svGo.transform.SetParent(parent, false);
-        svGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.15f);
+        svGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.01f); // 투명 터치 영역 유지
 
         var sr = svGo.GetComponent<ScrollRect>();
         sr.horizontal = false;
         sr.vertical = true;
         sr.movementType = ScrollRect.MovementType.Clamped;
+        sr.scrollSensitivity = 35f;
 
-        var vp = CreatePanel(svGo.transform, "Viewport", Color.white);
+        var vp = CreatePanel(svGo.transform, "Viewport", Color.clear);
         SetStretch(vp, 0, 0, 0, 0);
-        vp.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+        vp.gameObject.AddComponent<RectMask2D>(); // Mask 대신 RectMask2D로 선명한 클리핑
 
         var content = CreatePanel(vp, "Content", Color.clear);
         content.anchorMin = new Vector2(0, 1);
@@ -291,12 +354,15 @@ public static class NapolitanUIBuilder
         content.sizeDelta = new Vector2(0, 0);
 
         var vlg = content.gameObject.AddComponent<VerticalLayoutGroup>();
-        vlg.padding = new RectOffset(16, 16, 16, 16);
+        vlg.padding = padding;
         vlg.spacing = spacing;
+        vlg.childControlWidth = true;        // 핵심: 자식 가로폭 100% 확장
+        vlg.childControlHeight = true;       // 핵심: 자식 세로높이 자동 계산 (글자 겹침 방지)
         vlg.childForceExpandWidth = true;
         vlg.childForceExpandHeight = false;
 
         var csf = content.gameObject.AddComponent<ContentSizeFitter>();
+        csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
         csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         sr.viewport = vp;
@@ -306,25 +372,30 @@ public static class NapolitanUIBuilder
 
     private static (GameObject, TMP_Text, Button) CreateTextModal(Transform parent, string name, string title, string closeLabel)
     {
-        var dim = CreatePanel(parent, name, new Color(0, 0, 0, 0.85f));
+        var dim = CreatePanel(parent, name, new Color(0, 0, 0, 0.88f));
         SetStretch(dim, 0, 0, 0, 0);
 
-        var box = CreatePanel(dim, "Window", new Color(0.11f, 0.13f, 0.16f, 1f));
-        SetStretch(box, 60, 180, 60, 180);
+        var box = CreatePanel(dim, "Window", new Color(0.08f, 0.09f, 0.11f, 1f));
+        SetStretch(box, 50, 160, 50, 160);
+        AddOutline(box.gameObject, ColBorderLine);
 
         var tTitle = CreateText(box, "Title", title, 38, TextAlignmentOptions.Center);
+        tTitle.fontStyle = FontStyles.Bold;
         tTitle.rectTransform.anchorMin = new Vector2(0, 1);
         tTitle.rectTransform.anchorMax = new Vector2(1, 1);
         tTitle.rectTransform.pivot = new Vector2(0.5f, 1);
         tTitle.rectTransform.sizeDelta = new Vector2(0, 90);
         tTitle.rectTransform.anchoredPosition = new Vector2(0, -20);
 
-        var (sr, content) = CreateScrollView(box, "Scroll_Body", 12);
-        SetStretch(sr.GetComponent<RectTransform>(), 30, 140, 30, 120);
-        var bodyTxt = CreateText(content, "BodyText", "", 30, TextAlignmentOptions.TopLeft);
-        bodyTxt.lineSpacing = 12f;
+        var (sr, content) = CreateScrollView(box, "Scroll_Body", 14, new RectOffset(32, 32, 16, 16));
+        SetStretch(sr.GetComponent<RectTransform>(), 20, 140, 20, 120);
 
-        var closeBtn = CreateInlineButton(box, "Btn_Close", closeLabel, 32);
+        var bodyTxt = CreateText(content, "BodyText", "", 30, TextAlignmentOptions.TopLeft);
+        bodyTxt.lineSpacing = 14f;
+        var bodyCsf = bodyTxt.gameObject.AddComponent<ContentSizeFitter>();
+        bodyCsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        var closeBtn = CreateInlineButton(box, "Btn_Close", closeLabel, 30, ColBtnAccent);
         var cbRect = closeBtn.GetComponent<RectTransform>();
         cbRect.anchorMin = new Vector2(0.15f, 0);
         cbRect.anchorMax = new Vector2(0.85f, 0);
@@ -338,23 +409,25 @@ public static class NapolitanUIBuilder
 
     private static (GameObject, RectTransform, Button) CreateListModal(Transform parent, string name, string title, string closeLabel)
     {
-        var dim = CreatePanel(parent, name, new Color(0, 0, 0, 0.85f));
+        var dim = CreatePanel(parent, name, new Color(0, 0, 0, 0.88f));
         SetStretch(dim, 0, 0, 0, 0);
 
-        var box = CreatePanel(dim, "Window", new Color(0.11f, 0.13f, 0.16f, 1f));
-        SetStretch(box, 60, 220, 60, 220);
+        var box = CreatePanel(dim, "Window", new Color(0.08f, 0.09f, 0.11f, 1f));
+        SetStretch(box, 50, 200, 50, 200);
+        AddOutline(box.gameObject, ColBorderLine);
 
         var tTitle = CreateText(box, "Title", title, 38, TextAlignmentOptions.Center);
+        tTitle.fontStyle = FontStyles.Bold;
         tTitle.rectTransform.anchorMin = new Vector2(0, 1);
         tTitle.rectTransform.anchorMax = new Vector2(1, 1);
         tTitle.rectTransform.pivot = new Vector2(0.5f, 1);
         tTitle.rectTransform.sizeDelta = new Vector2(0, 90);
         tTitle.rectTransform.anchoredPosition = new Vector2(0, -20);
 
-        var (sr, content) = CreateScrollView(box, "Scroll_List", 16);
-        SetStretch(sr.GetComponent<RectTransform>(), 30, 140, 30, 120);
+        var (sr, content) = CreateScrollView(box, "Scroll_List", 16, new RectOffset(32, 32, 16, 16));
+        SetStretch(sr.GetComponent<RectTransform>(), 20, 140, 20, 120);
 
-        var closeBtn = CreateInlineButton(box, "Btn_Close", closeLabel, 32);
+        var closeBtn = CreateInlineButton(box, "Btn_Close", closeLabel, 30, ColBtnNormal);
         var cbRect = closeBtn.GetComponent<RectTransform>();
         cbRect.anchorMin = new Vector2(0.2f, 0);
         cbRect.anchorMax = new Vector2(0.8f, 0);
@@ -368,34 +441,38 @@ public static class NapolitanUIBuilder
 
     private static (GameObject, RectTransform, TMP_Text, Button) CreateBagModal(Transform parent)
     {
-        var dim = CreatePanel(parent, "Modal_Bag", new Color(0, 0, 0, 0.85f));
+        var dim = CreatePanel(parent, "Modal_Bag", new Color(0, 0, 0, 0.88f));
         SetStretch(dim, 0, 0, 0, 0);
 
-        var box = CreatePanel(dim, "Window", new Color(0.11f, 0.13f, 0.16f, 1f));
-        SetStretch(box, 60, 160, 60, 160);
+        var box = CreatePanel(dim, "Window", new Color(0.08f, 0.09f, 0.11f, 1f));
+        SetStretch(box, 50, 150, 50, 150);
+        AddOutline(box.gameObject, ColBorderLine);
 
         var tTitle = CreateText(box, "Title", "소지품 및 수집 흔적", 36, TextAlignmentOptions.Center);
+        tTitle.fontStyle = FontStyles.Bold;
         tTitle.rectTransform.anchorMin = new Vector2(0, 1);
         tTitle.rectTransform.anchorMax = new Vector2(1, 1);
         tTitle.rectTransform.pivot = new Vector2(0.5f, 1);
         tTitle.rectTransform.sizeDelta = new Vector2(0, 80);
         tTitle.rectTransform.anchoredPosition = new Vector2(0, -16);
 
-        var (srItems, itemRoot) = CreateScrollView(box, "Scroll_Items", 14);
+        var (srItems, itemRoot) = CreateScrollView(box, "Scroll_Items", 14, new RectOffset(24, 24, 12, 12));
         srItems.GetComponent<RectTransform>().anchorMin = new Vector2(0, 0.45f);
         srItems.GetComponent<RectTransform>().anchorMax = new Vector2(1, 1);
-        srItems.GetComponent<RectTransform>().offsetMin = new Vector2(30, 10);
-        srItems.GetComponent<RectTransform>().offsetMax = new Vector2(-30, -105);
+        srItems.GetComponent<RectTransform>().offsetMin = new Vector2(20, 10);
+        srItems.GetComponent<RectTransform>().offsetMax = new Vector2(-20, -105);
 
-        var (srLogs, logRoot) = CreateScrollView(box, "Scroll_Logs", 10);
+        var (srLogs, logRoot) = CreateScrollView(box, "Scroll_Logs", 10, new RectOffset(24, 24, 12, 12));
         srLogs.GetComponent<RectTransform>().anchorMin = new Vector2(0, 0);
         srLogs.GetComponent<RectTransform>().anchorMax = new Vector2(1, 0.45f);
-        srLogs.GetComponent<RectTransform>().offsetMin = new Vector2(30, 135);
-        srLogs.GetComponent<RectTransform>().offsetMax = new Vector2(-30, -10);
+        srLogs.GetComponent<RectTransform>().offsetMin = new Vector2(20, 135);
+        srLogs.GetComponent<RectTransform>().offsetMax = new Vector2(-20, -10);
 
         var txtLogs = CreateText(logRoot, "Txt_BagLogs", "", 28, TextAlignmentOptions.TopLeft);
+        var logCsf = txtLogs.gameObject.AddComponent<ContentSizeFitter>();
+        logCsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        var closeBtn = CreateInlineButton(box, "Btn_Close", "닫기", 32);
+        var closeBtn = CreateInlineButton(box, "Btn_Close", "닫기", 30, ColBtnNormal);
         var cbRect = closeBtn.GetComponent<RectTransform>();
         cbRect.anchorMin = new Vector2(0.2f, 0);
         cbRect.anchorMax = new Vector2(0.8f, 0);
@@ -409,29 +486,34 @@ public static class NapolitanUIBuilder
 
     private static (GameObject, TMP_Text, TMP_Text, TMP_Text, Button) CreateEndingModal(Transform parent)
     {
-        var dim = CreatePanel(parent, "Modal_Ending", new Color(0.02f, 0.02f, 0.03f, 0.96f));
+        var dim = CreatePanel(parent, "Modal_Ending", new Color(0.01f, 0.01f, 0.02f, 0.96f));
         SetStretch(dim, 0, 0, 0, 0);
 
-        var box = CreatePanel(dim, "Window", new Color(0.09f, 0.10f, 0.13f, 1f));
-        SetStretch(box, 50, 120, 50, 120);
+        var box = CreatePanel(dim, "Window", new Color(0.07f, 0.08f, 0.10f, 1f));
+        SetStretch(box, 44, 110, 44, 110);
+        AddOutline(box.gameObject, ColTextAccent);
 
         var tTitle = CreateText(box, "Txt_EndingTitle", "[ENDING] 제목", 40, TextAlignmentOptions.Center);
+        tTitle.fontStyle = FontStyles.Bold;
+        tTitle.color = ColTextAccent;
         tTitle.rectTransform.anchorMin = new Vector2(0, 1);
         tTitle.rectTransform.anchorMax = new Vector2(1, 1);
         tTitle.rectTransform.pivot = new Vector2(0.5f, 1);
         tTitle.rectTransform.sizeDelta = new Vector2(0, 100);
         tTitle.rectTransform.anchoredPosition = new Vector2(0, -24);
 
-        var (sr, content) = CreateScrollView(box, "Scroll_Ending", 24);
-        SetStretch(sr.GetComponent<RectTransform>(), 30, 150, 30, 130);
+        var (sr, content) = CreateScrollView(box, "Scroll_Ending", 24, new RectOffset(32, 32, 16, 16));
+        SetStretch(sr.GetComponent<RectTransform>(), 20, 150, 20, 130);
 
         var tBody = CreateText(content, "Txt_EndingBody", "", 31, TextAlignmentOptions.TopLeft);
-        tBody.lineSpacing = 14f;
+        tBody.lineSpacing = 15f;
+        tBody.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
         var tFooter = CreateText(content, "Txt_EndingFooter", "", 28, TextAlignmentOptions.TopLeft);
-        tFooter.lineSpacing = 12f;
+        tFooter.lineSpacing = 13f;
+        tFooter.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        var restartBtn = CreateInlineButton(box, "Btn_Restart", "다시 시작하기", 34);
+        var restartBtn = CreateInlineButton(box, "Btn_Restart", "다시 시작하기", 32, ColBtnAccent);
         var rbRect = restartBtn.GetComponent<RectTransform>();
         rbRect.anchorMin = new Vector2(0.15f, 0);
         rbRect.anchorMax = new Vector2(0.85f, 0);
