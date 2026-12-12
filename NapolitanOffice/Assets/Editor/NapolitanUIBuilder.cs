@@ -5,6 +5,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using TMPro;
 using Napolitan.UI;
+using Napolitan.FX;
 
 public static class NapolitanUIBuilder
 {
@@ -14,7 +15,7 @@ public static class NapolitanUIBuilder
     private static readonly Color ColBgDeep = new Color(0.03f, 0.03f, 0.04f, 1.00f);
     private static readonly Color ColPanelDark = new Color(0.07f, 0.08f, 0.10f, 0.96f);
     private static readonly Color ColBtnNormal = new Color(0.12f, 0.14f, 0.17f, 1.00f);
-    private static readonly Color ColBtnAccent = new Color(0.24f, 0.10f, 0.12f, 1.00f); // 핏빛 포인트 버튼
+    private static readonly Color ColBtnAccent = new Color(0.24f, 0.10f, 0.12f, 1.00f);
     private static readonly Color ColBorderLine = new Color(0.25f, 0.27f, 0.32f, 0.65f);
     private static readonly Color ColTextMain = new Color(0.90f, 0.91f, 0.93f, 1.00f);
     private static readonly Color ColTextAccent = new Color(0.90f, 0.30f, 0.34f, 1.00f);
@@ -24,7 +25,7 @@ public static class NapolitanUIBuilder
     {
         EnsureFolder(PREFAB_DIR);
 
-        // 1. 프리팹 2종 재생성 (폭 확장 대응)
+        // 1. 프리팹 2종 생성
         TMP_Text logPrefab = CreateLogLinePrefab();
         Button btnPrefab = CreateActionButtonPrefab();
 
@@ -96,7 +97,7 @@ public static class NapolitanUIBuilder
         var btnBag = CreateInlineButton(topHud, "Btn_Bag", "가방", 26, ColBtnNormal);
         AddLayoutElement(btnBag.gameObject, preferredWidth: 105);
 
-        // ── 2) 일러스트 비주얼 스테이지 (상단 120px 아래 ~ 높이 540px: 16:9 와이드 일러스트 영역) ──
+        // ── 2) 일러스트 비주얼 스테이지 (상단 120px 아래 ~ 높이 540px) ──
         var visualStage = CreatePanel(safePanel, "VisualStagePanel", new Color(0.02f, 0.02f, 0.03f, 1f));
         visualStage.anchorMin = new Vector2(0, 1);
         visualStage.anchorMax = new Vector2(1, 1);
@@ -113,7 +114,15 @@ public static class NapolitanUIBuilder
         imgBg.preserveAspect = true;
         imgBg.raycastTarget = false;
 
-        // 비주얼 스테이지 하단 그라데이션 느낌의 구분선
+        // 컷신(CUT) 전용 이미지 레이어
+        var cutGo = new GameObject("Img_Cutscene", typeof(RectTransform), typeof(Image));
+        cutGo.transform.SetParent(visualStage, false);
+        SetStretch(cutGo.GetComponent<RectTransform>(), 0, 0, 0, 0);
+        var imgCut = cutGo.GetComponent<Image>();
+        imgCut.preserveAspect = true;
+        imgCut.raycastTarget = false;
+        cutGo.SetActive(false);
+
         var divider = CreatePanel(visualStage, "BottomDivider", ColBorderLine);
         divider.anchorMin = new Vector2(0, 0);
         divider.anchorMax = new Vector2(1, 0);
@@ -142,7 +151,7 @@ public static class NapolitanUIBuilder
         var choiceVlg = choiceGroup.gameObject.AddComponent<VerticalLayoutGroup>();
         choiceVlg.spacing = 14;
         choiceVlg.childAlignment = TextAnchor.MiddleCenter;
-        choiceVlg.childControlWidth = true;   // 가로 꽉 채움 핵심
+        choiceVlg.childControlWidth = true;
         choiceVlg.childControlHeight = true;
         choiceVlg.childForceExpandWidth = true;
         choiceVlg.childForceExpandHeight = false;
@@ -163,55 +172,86 @@ public static class NapolitanUIBuilder
         qmRect.sizeDelta = new Vector2(0, 100);
         qmRect.anchoredPosition = Vector2.zero;
 
-        // ── 5) 모달 팝업 4종 (완전 불투명 다크 윈도우) ──
+        // ── 5) 모달 팝업 4종 ──
         var (modalRule, ruleBody, btnCloseRule) = CreateTextModal(safePanel, "Modal_Rulebook", "근무 수칙서", "숙지 완료 (닫기)");
         var (modalMap, mapListRoot, btnCloseMap) = CreateListModal(safePanel, "Modal_Map", "이동할 구역 선택", "닫기");
         var (modalBag, bagItemRoot, txtBagLogs, btnCloseBag) = CreateBagModal(safePanel);
         var (modalEnd, endTitle, endBody, endFooter, btnRestart) = CreateEndingModal(safePanel);
 
-        // 6. SerializedObject 자동 바인딩
+        var overlayGo = new GameObject("ScreenOverlay", typeof(RectTransform), typeof(Image));
+        overlayGo.transform.SetParent(safePanel, false);
+        SetStretch(overlayGo.GetComponent<RectTransform>(), 0, 0, 0, 0);
+        var overlayImg = overlayGo.GetComponent<Image>();
+        overlayImg.color = new Color(0, 0, 0, 0);
+        overlayImg.raycastTarget = false;
+
+        var fxCtrl = canvasGo.AddComponent<NapolitanFxController>();
+        var bgmSrc = canvasGo.AddComponent<AudioSource>();
+        var sfxSrc = canvasGo.AddComponent<AudioSource>();
+
+        var fxSo = new SerializedObject(fxCtrl);
+        SetProp(fxSo, "shakeTarget", safePanel);
+        SetProp(fxSo, "screenOverlay", overlayImg);
+        SetProp(fxSo, "txtTime", txtTime);
+        SetProp(fxSo, "bgmSource", bgmSrc);
+        SetProp(fxSo, "sfxSource", sfxSrc);
+        fxSo.ApplyModifiedPropertiesWithoutUndo();
+
+        // ── 7) InGameUIController 전체 슬롯 안전 바인딩 ──
         var so = new SerializedObject(controller);
-        so.FindProperty("txtRoomName").objectReferenceValue = txtRoom;
-        so.FindProperty("txtTime").objectReferenceValue = txtTime;
-        so.FindProperty("txtAp").objectReferenceValue = txtAp;
-        so.FindProperty("btnRulebook").objectReferenceValue = btnRule;
-        so.FindProperty("btnMap").objectReferenceValue = btnMap;
-        so.FindProperty("btnBag").objectReferenceValue = btnBag;
+        SetProp(so, "txtRoomName", txtRoom);
+        SetProp(so, "txtTime", txtTime);
+        SetProp(so, "txtAp", txtAp);
+        SetProp(so, "btnRulebook", btnRule);
+        SetProp(so, "btnMap", btnMap);
+        SetProp(so, "btnBag", btnBag);
 
-        so.FindProperty("imgBackground").objectReferenceValue = imgBg;
-        so.FindProperty("scrollNarrative").objectReferenceValue = scrollLog;
-        so.FindProperty("logContentRoot").objectReferenceValue = logContent;
-        so.FindProperty("logLinePrefab").objectReferenceValue = logPrefab;
+        SetProp(so, "imgBackground", imgBg);
+        SetProp(so, "imgCutscene", imgCut);
+        SetProp(so, "scrollNarrative", scrollLog);
+        SetProp(so, "logContentRoot", logContent);
+        SetProp(so, "logLinePrefab", logPrefab);
 
-        so.FindProperty("choiceGroup").objectReferenceValue = choiceGroup.gameObject;
-        so.FindProperty("choiceListRoot").objectReferenceValue = choiceGroup;
-        so.FindProperty("idleActionGroup").objectReferenceValue = idleGroup.gameObject;
-        so.FindProperty("actionListRoot").objectReferenceValue = actContent;
-        so.FindProperty("btnQuickMove").objectReferenceValue = btnQuickMove;
-        so.FindProperty("actionButtonPrefab").objectReferenceValue = btnPrefab;
+        SetProp(so, "choiceGroup", choiceGroup.gameObject);
+        SetProp(so, "choiceListRoot", choiceGroup);
+        SetProp(so, "idleActionGroup", idleGroup.gameObject);
+        SetProp(so, "actionListRoot", actContent);
+        SetProp(so, "btnQuickMove", btnQuickMove);
+        SetProp(so, "actionButtonPrefab", btnPrefab);
 
-        so.FindProperty("modalRulebook").objectReferenceValue = modalRule;
-        so.FindProperty("txtRulebookBody").objectReferenceValue = ruleBody;
-        so.FindProperty("btnCloseRulebook").objectReferenceValue = btnCloseRule;
+        SetProp(so, "modalRulebook", modalRule);
+        SetProp(so, "txtRulebookBody", ruleBody);
+        SetProp(so, "btnCloseRulebook", btnCloseRule);
 
-        so.FindProperty("modalMap").objectReferenceValue = modalMap;
-        so.FindProperty("mapDestListRoot").objectReferenceValue = mapListRoot;
-        so.FindProperty("btnCloseMap").objectReferenceValue = btnCloseMap;
+        SetProp(so, "modalMap", modalMap);
+        SetProp(so, "mapDestListRoot", mapListRoot);
+        SetProp(so, "btnCloseMap", btnCloseMap);
 
-        so.FindProperty("modalBag").objectReferenceValue = modalBag;
-        so.FindProperty("txtBagLogs").objectReferenceValue = txtBagLogs;
-        so.FindProperty("bagItemListRoot").objectReferenceValue = bagItemRoot;
-        so.FindProperty("btnCloseBag").objectReferenceValue = btnCloseBag;
+        SetProp(so, "modalBag", modalBag);
+        SetProp(so, "txtBagLogs", txtBagLogs);
+        SetProp(so, "bagItemListRoot", bagItemRoot);
+        SetProp(so, "btnCloseBag", btnCloseBag);
 
-        so.FindProperty("modalEnding").objectReferenceValue = modalEnd;
-        so.FindProperty("txtEndingTitle").objectReferenceValue = endTitle;
-        so.FindProperty("txtEndingBody").objectReferenceValue = endBody;
-        so.FindProperty("txtEndingFooter").objectReferenceValue = endFooter;
-        so.FindProperty("btnRestart").objectReferenceValue = btnRestart;
+        SetProp(so, "modalEnding", modalEnd);
+        SetProp(so, "txtEndingTitle", endTitle);
+        SetProp(so, "txtEndingBody", endBody);
+        SetProp(so, "txtEndingFooter", endFooter);
+        SetProp(so, "btnRestart", btnRestart);
+
+        SetProp(so, "fxController", fxCtrl);
         so.ApplyModifiedPropertiesWithoutUndo();
 
         Selection.activeGameObject = canvasGo;
-        Debug.Log("<color=#4ADE80>[NapolitanUIBuilder] 공포 게임 와이드 레이아웃(1080x1920) 빌드가 완료되었습니다!</color>");
+        Debug.Log("<color=#4ADE80>[NapolitanUIBuilder] 인게임 UI + 컷신 + FX 컨트롤러 자동 빌드 및 슬롯 연결이 모두 완료되었습니다!</color>");
+    }
+
+    private static void SetProp(SerializedObject so, string propName, Object value)
+    {
+        var prop = so.FindProperty(propName);
+        if (prop != null)
+            prop.objectReferenceValue = value;
+        else
+            Debug.LogWarning($"[NapolitanUIBuilder] '{so.targetObject.GetType().Name}'에서 '{propName}' 필드를 찾지 못해 건너뛰었습니다.");
     }
 
     // ───────────────────────── 헬퍼 메서드 ─────────────────────────
@@ -335,7 +375,7 @@ public static class NapolitanUIBuilder
     {
         var svGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(ScrollRect));
         svGo.transform.SetParent(parent, false);
-        svGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.01f); // 투명 터치 영역 유지
+        svGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.01f);
 
         var sr = svGo.GetComponent<ScrollRect>();
         sr.horizontal = false;
@@ -345,7 +385,7 @@ public static class NapolitanUIBuilder
 
         var vp = CreatePanel(svGo.transform, "Viewport", Color.clear);
         SetStretch(vp, 0, 0, 0, 0);
-        vp.gameObject.AddComponent<RectMask2D>(); // Mask 대신 RectMask2D로 선명한 클리핑
+        vp.gameObject.AddComponent<RectMask2D>();
 
         var content = CreatePanel(vp, "Content", Color.clear);
         content.anchorMin = new Vector2(0, 1);
@@ -356,8 +396,8 @@ public static class NapolitanUIBuilder
         var vlg = content.gameObject.AddComponent<VerticalLayoutGroup>();
         vlg.padding = padding;
         vlg.spacing = spacing;
-        vlg.childControlWidth = true;        // 핵심: 자식 가로폭 100% 확장
-        vlg.childControlHeight = true;       // 핵심: 자식 세로높이 자동 계산 (글자 겹침 방지)
+        vlg.childControlWidth = true;
+        vlg.childControlHeight = true;
         vlg.childForceExpandWidth = true;
         vlg.childForceExpandHeight = false;
 

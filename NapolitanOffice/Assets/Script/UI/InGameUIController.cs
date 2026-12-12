@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -7,6 +6,7 @@ using TMPro;
 using Napolitan.Core.Data;
 using Napolitan.Core.Engine;
 using Napolitan.Core.DSL;
+using Napolitan.FX;
 
 namespace Napolitan.UI
 {
@@ -22,6 +22,7 @@ namespace Napolitan.UI
 
         [Header("중앙 무대 & 로그")]
         [SerializeField] private Image imgBackground;
+        [SerializeField] private Image imgCutscene;
         [SerializeField] private ScrollRect scrollNarrative;
         [SerializeField] private Transform logContentRoot;
         [SerializeField] private TMP_Text logLinePrefab;
@@ -54,7 +55,14 @@ namespace Napolitan.UI
         [SerializeField] private TMP_Text txtEndingFooter;
         [SerializeField] private Button btnRestart;
 
+        [Header("Step 4: 연출 & 미디어")]
+        [SerializeField] private NapolitanFxController fxController;
+        [SerializeField] private float defaultCharDelay = 0.02f;
+
         private GameEngine _engine;
+        private Coroutine _typingCoroutine;
+        private TMP_Text _activeTypingTarget;
+        private string _activeFullText;
 
         public void BindEngine(GameEngine engine)
         {
@@ -66,45 +74,77 @@ namespace Napolitan.UI
             _engine.OnGameEnded += HandleGameEnded;
 
             BindStaticButtons();
+
+            if (fxController != null)
+            {
+                fxController.ResetOverlays();
+                fxController.PlayThemeBgm(engine.Bundle.themeID);
+            }
+            if (imgCutscene != null)
+                imgCutscene.gameObject.SetActive(false);
+
             RefreshAllUI();
         }
 
         private void BindStaticButtons()
         {
             btnRulebook.onClick.RemoveAllListeners();
-            btnRulebook.onClick.AddListener(OpenRulebookModal);
+            btnRulebook.onClick.AddListener(() => { fxController?.PlaySfx("sfx_click"); OpenRulebookModal(); });
 
             btnCloseRulebook.onClick.RemoveAllListeners();
-            btnCloseRulebook.onClick.AddListener(CloseRulebookModal);
+            btnCloseRulebook.onClick.AddListener(() => { fxController?.PlaySfx("sfx_click"); CloseRulebookModal(); });
 
             btnMap.onClick.RemoveAllListeners();
-            btnMap.onClick.AddListener(OpenMapModal);
+            btnMap.onClick.AddListener(() => { fxController?.PlaySfx("sfx_click"); OpenMapModal(); });
 
             btnQuickMove.onClick.RemoveAllListeners();
-            btnQuickMove.onClick.AddListener(OpenMapModal);
+            btnQuickMove.onClick.AddListener(() => { fxController?.PlaySfx("sfx_click"); OpenMapModal(); });
 
             btnCloseMap.onClick.RemoveAllListeners();
-            btnCloseMap.onClick.AddListener(() => modalMap.SetActive(false));
+            btnCloseMap.onClick.AddListener(() => { fxController?.PlaySfx("sfx_click"); modalMap.SetActive(false); });
 
             btnBag.onClick.RemoveAllListeners();
-            btnBag.onClick.AddListener(OpenBagModal);
+            btnBag.onClick.AddListener(() => { fxController?.PlaySfx("sfx_click"); OpenBagModal(); });
 
             btnCloseBag.onClick.RemoveAllListeners();
-            btnCloseBag.onClick.AddListener(() => modalBag.SetActive(false));
+            btnCloseBag.onClick.AddListener(() => { fxController?.PlaySfx("sfx_click"); modalBag.SetActive(false); });
 
             btnRestart.onClick.RemoveAllListeners();
             btnRestart.onClick.AddListener(() =>
             {
+                fxController?.PlaySfx("sfx_click");
+                fxController?.ResetOverlays();
+                if (imgCutscene != null) imgCutscene.gameObject.SetActive(false);
                 ClearLogs();
                 modalEnding.SetActive(false);
                 _engine.StartNewGame();
+                fxController?.PlayThemeBgm(_engine.Bundle.themeID);
             });
         }
 
         private void HandleTextOutput(RenderedTextLine line)
         {
-            var item = Instantiate(logLinePrefab, logContentRoot);
-            item.text = line.Style switch
+            // 1. FX 연출 실행
+            if (fxController != null && line.Fx != null && line.Fx.Count > 0)
+                fxController.ExecuteFxList(line.Fx);
+
+            // 2. 컷신(CUT) 노드 여부 확인 후 이미지 전환
+            if (imgCutscene != null && _engine.CurrentScript != null)
+            {
+                if (line.Style == "CUT")
+                {
+                    var cutSprite = Resources.Load<Sprite>($"Themes/{_engine.Bundle.themeID}/CUT/{_engine.CurrentScript.scriptID}");
+                    imgCutscene.sprite = cutSprite;
+                    imgCutscene.gameObject.SetActive(cutSprite != null);
+                }
+                else
+                {
+                    imgCutscene.gameObject.SetActive(false);
+                }
+            }
+
+            // 3. 텍스트 포맷팅 및 타자기 효과 출력
+            string formatted = line.Style switch
             {
                 "SYSTEM" => $"<color=#94A3B8>{line.Text}</color>",
                 "LOG" => $"<color=#FDE68A><i>{line.Text}</i></color>",
@@ -112,7 +152,44 @@ namespace Napolitan.UI
                 _ => line.Text
             };
 
-            StartCoroutine(ScrollToBottomNextFrame());
+            var item = Instantiate(logLinePrefab, logContentRoot);
+            if (_typingCoroutine != null && _activeTypingTarget != null)
+            {
+                StopCoroutine(_typingCoroutine);
+                _activeTypingTarget.text = _activeFullText;
+                _activeTypingTarget.maxVisibleCharacters = int.MaxValue;
+            }
+
+            _activeTypingTarget = item;
+            _activeFullText = formatted;
+            _typingCoroutine = StartCoroutine(CoTypeText(item, formatted));
+        }
+
+        private IEnumerator CoTypeText(TMP_Text target, string richText)
+        {
+            target.text = richText;
+            target.ForceMeshUpdate();
+            int totalChars = target.textInfo.characterCount;
+            target.maxVisibleCharacters = 0;
+
+            float delay = (fxController != null && fxController.IsTypeSlow) ? defaultCharDelay * 2.8f : defaultCharDelay;
+
+            for (int i = 1; i <= totalChars; i++)
+            {
+                if (NapolitanFxController.IsPointerPressedThisFrame())
+                {
+                    target.maxVisibleCharacters = totalChars;
+                    break;
+                }
+                target.maxVisibleCharacters = i;
+                if (i % 4 == 0) Canvas.ForceUpdateCanvases();
+                scrollNarrative.verticalNormalizedPosition = 0f;
+                yield return new WaitForSecondsRealtime(delay);
+            }
+
+            target.maxVisibleCharacters = int.MaxValue;
+            _typingCoroutine = null;
+            yield return ScrollToBottomNextFrame();
         }
 
         private IEnumerator ScrollToBottomNextFrame()
@@ -134,7 +211,6 @@ namespace Napolitan.UI
             var st = _engine.State;
             var bundle = _engine.Bundle;
 
-            // 1. 상단 HUD 갱신
             if (bundle.RoomMap.TryGetValue(st.currentRoom, out var room))
             {
                 txtRoomName.text = room.name;
@@ -143,7 +219,6 @@ namespace Napolitan.UI
             txtTime.text = st.FormatTime();
             txtAp.text = $"AP {st.ap}/{bundle.theme.apMax}";
 
-            // 2. 엔진 강제 UI 대기 처리 (예: 오프닝 UI:RULEBOOK)
             if (_engine.Phase == EnginePhase.AwaitingUi)
             {
                 if (_engine.PendingUiCommand == "RULEBOOK")
@@ -152,7 +227,6 @@ namespace Napolitan.UI
                     OpenMapModal();
             }
 
-            // 3. 하단 조작부 분기 (선택지 vs 일반 행동)
             bool isChoice = _engine.Phase == EnginePhase.AwaitingChoice;
             choiceGroup.SetActive(isChoice);
             idleActionGroup.SetActive(!isChoice && _engine.Phase == EnginePhase.Idle);
@@ -171,7 +245,11 @@ namespace Napolitan.UI
                 var btn = Instantiate(actionButtonPrefab, choiceListRoot);
                 btn.GetComponentInChildren<TMP_Text>().text = ch.label;
                 string capturedId = ch.choiceID;
-                btn.onClick.AddListener(() => _engine.SelectChoice(capturedId));
+                btn.onClick.AddListener(() =>
+                {
+                    fxController?.PlaySfx("sfx_click");
+                    _engine.SelectChoice(capturedId);
+                });
             }
         }
 
@@ -189,13 +267,14 @@ namespace Napolitan.UI
                 btn.GetComponentInChildren<TMP_Text>().text = $"{act.label}{costSuffix}";
 
                 string capturedId = act.actionID;
-                btn.onClick.AddListener(() => _engine.ExecuteAction(capturedId));
+                btn.onClick.AddListener(() =>
+                {
+                    fxController?.PlaySfx("sfx_click");
+                    _engine.ExecuteAction(capturedId);
+                });
             }
         }
 
-        // ─────────────────────────────────────────────────────────────
-        // 모달 팝업 제어
-        // ─────────────────────────────────────────────────────────────
         private void OpenRulebookModal()
         {
             RenderRulebookText();
@@ -243,6 +322,7 @@ namespace Napolitan.UI
                 string capturedRoomId = room.roomID;
                 btn.onClick.AddListener(() =>
                 {
+                    fxController?.PlaySfx("sfx_click");
                     modalMap.SetActive(false);
                     if (_engine.Phase == EnginePhase.AwaitingUi && _engine.PendingUiCommand == "MAP")
                         _engine.CompletePendingUi();
@@ -258,7 +338,6 @@ namespace Napolitan.UI
             var st = _engine.State;
             var bundle = _engine.Bundle;
 
-            // 보유 아이템 목록
             foreach (var itemId in st.items)
             {
                 if (!bundle.ItemMap.TryGetValue(itemId, out var item)) continue;
@@ -274,13 +353,13 @@ namespace Napolitan.UI
                     string capturedId = itemId;
                     btn.onClick.AddListener(() =>
                     {
+                        fxController?.PlaySfx("sfx_click");
                         modalBag.SetActive(false);
                         _engine.UseItem(capturedId);
                     });
                 }
             }
 
-            // 수집한 흔적(LOG / TRACE) 목록
             var sb = new StringBuilder();
             foreach (var logId in st.logs)
             {
@@ -293,6 +372,7 @@ namespace Napolitan.UI
 
         private void HandleGameEnded(EndingRow ending)
         {
+            fxController?.ExecuteFxList(ending.fx);
             txtEndingTitle.text = $"[{ending.grade}] {ending.title}";
             txtEndingBody.text = ending.body;
             txtEndingFooter.text = $"{ending.lastLine}\n\n{ending.sysText}\n<color=#FDE68A>{ending.resultHint}</color>";
@@ -301,10 +381,17 @@ namespace Napolitan.UI
 
         private void UpdateRoomBackground(string bgKey)
         {
-            if (imgBackground == null || string.IsNullOrEmpty(bgKey)) return;
-            var sprite = Resources.Load<Sprite>($"Themes/{_engine.Bundle.themeID}/BG/{bgKey}");
-            if (sprite != null)
-                imgBackground.sprite = sprite;
+            if (imgBackground == null) return;
+            string themeID = _engine.Bundle.themeID;
+
+            Sprite sprite = null;
+            if (!string.IsNullOrEmpty(bgKey))
+                sprite = Resources.Load<Sprite>($"Themes/{themeID}/BG/{bgKey}");
+            if (sprite == null)
+                sprite = Resources.Load<Sprite>($"Themes/{themeID}/BG/{_engine.State.currentRoom}");
+
+            imgBackground.sprite = sprite;
+            imgBackground.enabled = (sprite != null);
         }
 
         private void ClearLogs() => ClearChildren(logContentRoot);
