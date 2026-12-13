@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using UnityEngine;
 using Newtonsoft.Json;
+using Napolitan.Core.Data;
+using Napolitan.Core.Engine;
 
 namespace Napolitan.Core.Upgrade
 {
@@ -14,7 +16,7 @@ namespace Napolitan.Core.Upgrade
         public string name;
         public int price;
         public int requiredRank;
-        public bool isFieldUsable; // true: 현장 사용 소모품, false: 출근 시 자동 적용 패시브
+        public bool isFieldUsable;
         public string desc;
     }
 
@@ -33,6 +35,7 @@ namespace Napolitan.Core.Upgrade
     {
         public string themeID;
         public string endingTitle;
+        public int mistakeCount;
         public int scoreCompletion;
         public int scoreSanity;
         public int scoreCompliance;
@@ -50,10 +53,11 @@ namespace Napolitan.Core.Upgrade
     [Serializable]
     public class OfficeCareerProfile
     {
-        public int money = 15000; // 수습 입사 초기 외근비 지급
+        public int money = 15000;
         public int totalExp = 0;
         public int rankIndex = 0;
         public int totalRuns = 0;
+        public float fontScale = 1.0f;
         public Dictionary<string, int> ownedItems = new Dictionary<string, int>();
         public List<string> discoveredAnomalies = new List<string>();
         public List<string> noticeHistory = new List<string>();
@@ -64,6 +68,8 @@ namespace Napolitan.Core.Upgrade
         private static string SavePath => Path.Combine(Application.persistentDataPath, "office_career.json");
         private static OfficeCareerProfile _profile;
 
+        public static event Action<float> OnFontScaleChanged;
+
         public static OfficeCareerProfile Profile
         {
             get
@@ -71,6 +77,16 @@ namespace Napolitan.Core.Upgrade
                 if (_profile == null) Load();
                 return _profile;
             }
+        }
+
+        public static float FontScale => Mathf.Clamp(Profile.fontScale, 0.80f, 1.35f);
+
+        public static void SetFontScale(float scale)
+        {
+            float clamped = Mathf.Clamp(scale, 0.80f, 1.35f);
+            Profile.fontScale = clamped;
+            Save();
+            OnFontScaleChanged?.Invoke(clamped);
         }
 
         public static readonly List<RankDef> Ranks = new List<RankDef>
@@ -108,14 +124,16 @@ namespace Napolitan.Core.Upgrade
                 }
             }
             if (_profile == null) _profile = new OfficeCareerProfile();
+            if (_profile.fontScale < 0.7f || _profile.fontScale > 1.5f) _profile.fontScale = 1.0f;
             if (_profile.ownedItems == null) _profile.ownedItems = new Dictionary<string, int>();
             if (_profile.discoveredAnomalies == null) _profile.discoveredAnomalies = new List<string>();
             if (_profile.noticeHistory == null || _profile.noticeHistory.Count == 0)
             {
                 _profile.noticeHistory = new List<string>
                 {
-                    "[인사팀 공지] 야간 외근 시 지급된 바디캠 화면을 길게 누르면 야간투시 모드가 켜집니다.",
-                    "[총무팀 공지] 전임자가 수칙서에 붙인 노란 포스트잇은 회사 공식 입장이 아닙니다. (임의 폐기 권장)"
+                    "[인사팀 공지] 야간 외근 시 바디캠 화면을 길게 누르면 야간투시(NVG) 모드가 활성화되며 숨은 인영을 녹화할 수 있습니다.",
+                    "[총무팀 공지] 시설 평면도(2D 청사진)에서 인접 구역을 직접 터치해 이동할 수 있습니다.",
+                    "[전산팀 공지] 단말기 환경설정에서 보고서 글자 크기 배율(80%~135%)을 실시간 조정할 수 있습니다."
                 };
             }
         }
@@ -134,7 +152,8 @@ namespace Napolitan.Core.Upgrade
 
         public static void ResetCareer()
         {
-            _profile = new OfficeCareerProfile();
+            float keepFont = FontScale;
+            _profile = new OfficeCareerProfile { fontScale = keepFont };
             Save();
         }
 
@@ -188,45 +207,26 @@ namespace Napolitan.Core.Upgrade
             return false;
         }
 
-        /// <summary>
-        /// 4중 수칙 신뢰도: 테마와 현재 직급에 따라 해금되는 [전임자 포스트잇] 반환
-        /// </summary>
-        public static List<string> GetPredecessorMemos(string themeID)
+        public static List<string> GetPredecessorMemos(RunState state, ThemeBundle bundle)
         {
-            var list = new List<string>();
-            int rk = Profile.rankIndex;
-
-            if (themeID == "AQUA")
-            {
-                list.Add("수조 유리를 손전등으로 바로 비추지 마. 바디캠 야간투시(화면 길게 누르기)로 보면 유리 뒤에 서 있는 게 먼저 보인다.");
-                if (rk >= 1 || Profile.totalRuns >= 1)
-                    list.Add("공식 수칙 중 '인원 확인' 조항은 믿지 마. 야간 당직은 원래 혼자야.");
-                if (rk >= 3)
-                    list.Add("[기밀 메모] 수질 관리실 쪽에서 젖은 발자국 소리가 들리면 절대 뒤돌아보지 말고 시말서 쓸 각오로 뛰어.");
-            }
-            else if (themeID == "SCHOOL")
-            {
-                list.Add("복도 끝 형광등이 꺼져 있어도 바디캠 야간투시를 켜봐. 아무도 없는 척 서 있는 놈이 잡힌다.");
-                if (rk >= 1 || Profile.totalRuns >= 1)
-                    list.Add("당직일지 3번 항목 글씨체가 어느 순간부터 바뀐다. 바뀐 뒤엔 그 조항 반대로 행동해.");
-                if (rk >= 3)
-                    list.Add("[기밀 메모] 2층 교실 문 작은 유리창 너머로 그림자가 보이면 출석부 확인하지 말고 바로 복귀할 것.");
-            }
-            else
-            {
-                list.Add("공식 수칙과 현장 증거가 어긋나면, 바디캠에 직접 찍힌 증거를 믿는 편이 살 확률이 높다.");
-            }
-            return list;
+            return RuleConsistencyGuard.BuildActiveRulePredecessorMemos(state, bundle, Profile.rankIndex);
         }
 
-        /// <summary>
-        /// 퇴근 시 5대 사내 성과 평가 정산 + 승진 + 수당 지급
-        /// </summary>
+        public static List<string> GetPredecessorMemos(string themeID)
+        {
+            return new List<string>
+            {
+                "인수인계서에 적힌 항목과 바디캠 야간투시(화면 길게 누르기)로 확보한 증거를 반드시 대조하며 이동하라."
+            };
+        }
+
         public static EvaluationResult EvaluateAndRewardRun(
             string themeID,
             string endingGrade,
             string endingTitle,
             int remainingAp,
+            int apMax,
+            int mistakeCount,
             int mutatedRuleCount,
             int collectedLogsCount,
             int sessionAnomaliesFound,
@@ -237,11 +237,13 @@ namespace Napolitan.Core.Upgrade
             bool isBadEnding = upperGrade.Contains("BAD") || upperGrade == "F" || upperGrade == "D";
             bool isTrueOrHappy = upperGrade.Contains("TRUE") || upperGrade.Contains("GOOD") || upperGrade == "S" || upperGrade == "A";
 
+            float apRatio = apMax > 0 ? Mathf.Clamp01((float)remainingAp / apMax) : Mathf.Clamp01(remainingAp / 100f);
+
             int sComp = isTrueOrHappy ? 20 : (isBadEnding ? 4 : 13);
-            int sSanity = Mathf.Clamp(Mathf.RoundToInt((remainingAp / 100f) * 20f), 2, 20);
-            int sCompliance = Mathf.Clamp(20 - (mutatedRuleCount * 3) - (isBadEnding ? 8 : 0), 4, 20);
+            int sSanity = Mathf.Clamp(Mathf.RoundToInt(apRatio * 20f), 2, 20);
+            int sCompliance = Mathf.Clamp(20 - (mistakeCount * 5) - (mutatedRuleCount * 2) - (isBadEnding ? 4 : 0), 2, 20);
             int sEvidence = Mathf.Clamp((collectedLogsCount * 4) + (sessionAnomaliesFound * 6), 2, 20);
-            int sAccuracy = Mathf.Clamp((isBadEnding ? 6 : 14) + (sessionAnomaliesFound * 3), 4, 20);
+            int sAccuracy = Mathf.Clamp((isBadEnding ? 6 : 15) + (sessionAnomaliesFound * 3) - (mistakeCount * 2), 2, 20);
 
             int total = sComp + sSanity + sCompliance + sEvidence + sAccuracy;
             string hrGrade = total >= 88 ? "S" : total >= 72 ? "A" : total >= 55 ? "B" : total >= 38 ? "C" : "F";
@@ -258,7 +260,7 @@ namespace Napolitan.Core.Upgrade
             }
             else if (hrGrade == "S" || hrGrade == "A")
             {
-                comment = "팀장 코멘트: 기괴한 현장을 무사히 처리하고 증거까지 확보했군. 다음 분기 진급 추천서에 올려두지.";
+                comment = $"팀장 코멘트: 수칙 위반 {mistakeCount}건으로 현장을 깔끔히 마무리했군. 다음 분기 진급 추천서에 올려두지.";
             }
             else if (hrGrade == "B")
             {
@@ -266,7 +268,7 @@ namespace Napolitan.Core.Upgrade
             }
             else
             {
-                comment = "인사팀 경고: 수칙 위반 및 시말서 누적 주의. 야간수당 일부가 기물 파손비로 공제되었습니다.";
+                comment = $"인사팀 경고: 수칙 위반 {mistakeCount}건 및 시말서 누적 주의. 야간수당 일부가 기물 파손비로 공제되었습니다.";
             }
 
             Profile.totalRuns++;
@@ -284,15 +286,14 @@ namespace Napolitan.Core.Upgrade
             }
             bool promoted = Profile.rankIndex > prevRank;
 
-            // 사내 공지 동적 업데이트
-            string notice = $"[근무기록 #{Profile.totalRuns}] {themeID} 외근 결과 '{hrGrade}등급' ({endingTitle}) — 수당 ₩{basePay:N0} 정산 완료.";
+            string notice = $"[근무기록 #{Profile.totalRuns}] {themeID} 외근 결과 '{hrGrade}등급' (위반 {mistakeCount}건 / {endingTitle}) — 수당 ₩{basePay:N0} 정산.";
             Profile.noticeHistory.Insert(0, notice);
             if (promoted)
             {
                 Profile.noticeHistory.Insert(0, $"[인사발령] 축하합니다! '{Ranks[Profile.rankIndex].title}'(으)로 승진했습니다. ({Ranks[Profile.rankIndex].perkDesc})");
             }
-            if (Profile.noticeHistory.Count > 12)
-                Profile.noticeHistory.RemoveRange(12, Profile.noticeHistory.Count - 12);
+            if (Profile.noticeHistory.Count > 14)
+                Profile.noticeHistory.RemoveRange(14, Profile.noticeHistory.Count - 14);
 
             Save();
 
@@ -300,6 +301,7 @@ namespace Napolitan.Core.Upgrade
             {
                 themeID = themeID,
                 endingTitle = endingTitle,
+                mistakeCount = mistakeCount,
                 scoreCompletion = sComp,
                 scoreSanity = sSanity,
                 scoreCompliance = sCompliance,

@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TMPro;
+using Napolitan.Core.Engine;
 using Napolitan.Core.Upgrade;
 using Napolitan.FX;
 
@@ -12,21 +13,30 @@ namespace Napolitan.UI
     public class BodycamNightVisionController : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
         [Header("바디캠 야간투시 레이어")]
-        [SerializeField] private Image imgNightVisionOverlay; // 녹색 야간투시 + 노이즈 오버레이
-        [SerializeField] private Image imgHiddenAnomaly;      // 야간투시 홀드 시 드러나는 숨은 검은 실루엣
-        [SerializeField] private TMP_Text txtNvgStatus;       // 우측 상단 배터리/스캔 상태 표시
-        [SerializeField] private TMP_Text txtWhisperOverlay;  // 발견형 청각/시각 단서 자막
+        [SerializeField] private Image imgNightVisionOverlay;
+        [SerializeField] private Image imgHiddenAnomaly;
+        [SerializeField] private TMP_Text txtNvgStatus;
+        [SerializeField] private TMP_Text txtWhisperOverlay;
+
+        [Header("Patch 02: 인영 녹화 스냅샷 뷰어")]
+        [SerializeField] private GameObject captureSnapshotPanel;
+        [SerializeField] private Image imgCapturedPhoto;
+        [SerializeField] private TMP_Text txtCapturedCaption;
+        [SerializeField] private Button btnCloseSnapshot;
+        [SerializeField] private Button btnReplaySnapshot;
 
         [Header("밸런스 설정")]
         [SerializeField] private float baseDrainPerSec = 26f;
         [SerializeField] private float rechargePerSec = 18f;
         [SerializeField] private float scanCompleteSeconds = 1.5f;
+        [SerializeField] private float snapshotHoldSeconds = 4.2f;
 
         public event Action<string, string> OnAnomalyDiscovered;
 
         private bool _isHolding;
         private float _battery = 100f;
         private float _scanProgress = 0f;
+        private float _snapshotTimer = 0f;
         private bool _hasAnomalyInRoom;
         private bool _anomalyCapturedInRoom;
         private bool _hasBatteryItem;
@@ -36,15 +46,29 @@ namespace Napolitan.UI
         private string _currentRoomID;
         private string _currentRoomName;
         private string _currentClueText;
+        private Sprite _currentCapturePhotoSprite;
         private readonly HashSet<string> _sessionCapturedKeys = new HashSet<string>();
+        private readonly Dictionary<string, Sprite> _texSpriteCache = new Dictionary<string, Sprite>();
 
         private NapolitanFxController _fx;
+        private Sprite _defaultSilhouette;
 
         public int SessionAnomaliesCount => _sessionCapturedKeys.Count;
 
         private void Awake()
         {
             _fx = FindAnyObjectByType<NapolitanFxController>();
+            _defaultSilhouette = LoadSpriteOrTex("UI/silhouette_default");
+
+            if (btnCloseSnapshot != null)
+                btnCloseSnapshot.onClick.AddListener(HideSnapshotPanel);
+            if (btnReplaySnapshot != null)
+            {
+                btnReplaySnapshot.onClick.AddListener(() => ShowSnapshotPanel(manualOpen: true));
+                btnReplaySnapshot.gameObject.SetActive(false);
+            }
+
+            HideSnapshotPanel();
             ResetOverlaysImmediate();
         }
 
@@ -55,13 +79,16 @@ namespace Napolitan.UI
             _hasEnergyNoise = hasEnergyNoise;
             _battery = 100f;
             _isHolding = false;
+            HideSnapshotPanel();
             ResetOverlaysImmediate();
         }
 
-        /// <summary>
-        /// 방 이동 또는 재방문 시 호출: 해당 구역에 숨은 이상현상(실루엣) 배치
-        /// </summary>
         public void SetRoomContext(string themeID, string roomID, string roomName, int visitCount)
+        {
+            SetRoomContext(null, themeID, roomID, roomName, visitCount);
+        }
+
+        public void SetRoomContext(GameEngine engine, string themeID, string roomID, string roomName, int visitCount)
         {
             _currentThemeID = themeID;
             _currentRoomID = roomID;
@@ -72,27 +99,38 @@ namespace Napolitan.UI
             string key = $"{themeID}_{roomID}";
             _anomalyCapturedInRoom = _sessionCapturedKeys.Contains(key);
 
-            // 전용 숨은 실루엣 이미지(Themes/{ID}/ANOMALY/{roomID}.png)가 있으면 로드, 없으면 기본 검은 실루엣 연출 활성화
-            Sprite anomalySprite = Resources.Load<Sprite>($"Themes/{themeID}/ANOMALY/{roomID}");
-            bool hasRankBonus = OfficeCareerManager.Profile.rankIndex >= 4;
+            Sprite roomAnomaly = LoadAnomalySprite(themeID, roomID);
+            _currentCapturePhotoSprite = roomAnomaly != null ? roomAnomaly : LoadCapturePhotoFallback(themeID);
 
-            // 재방문하거나 50% 확률(또는 전용 스프라이트 존재 시 100%)로 발견형 이상현상 배치
-            _hasAnomalyInRoom = !_anomalyCapturedInRoom && (anomalySprite != null || visitCount >= 2 || hasRankBonus || (Mathf.Abs(roomID.GetHashCode()) % 2 == 0));
+            bool hasRankBonus = OfficeCareerManager.Profile.rankIndex >= 4;
+            _hasAnomalyInRoom = !_anomalyCapturedInRoom &&
+                (roomAnomaly != null || visitCount >= 2 || hasRankBonus || (Mathf.Abs(roomID.GetHashCode()) % 2 == 0));
 
             if (imgHiddenAnomaly != null)
             {
-                imgHiddenAnomaly.sprite = anomalySprite;
-                imgHiddenAnomaly.color = new Color(0.02f, 0.04f, 0.03f, 0f);
+                imgHiddenAnomaly.sprite = _currentCapturePhotoSprite != null ? _currentCapturePhotoSprite : _defaultSilhouette;
+                imgHiddenAnomaly.color = new Color(1f, 1f, 1f, 0f);
                 imgHiddenAnomaly.gameObject.SetActive(_hasAnomalyInRoom);
             }
 
-            _currentClueText = BuildClueText(themeID, roomName, visitCount);
+            if (btnReplaySnapshot != null)
+                btnReplaySnapshot.gameObject.SetActive(_anomalyCapturedInRoom && _currentCapturePhotoSprite != null);
+
+            _currentClueText = RuleConsistencyGuard.BuildActiveRuleAnomalyClue(
+                engine != null ? engine.State : null,
+                engine != null ? engine.Bundle : null,
+                roomName,
+                visitCount
+            );
+
+            HideSnapshotPanel();
             ResetOverlaysImmediate();
             UpdateStatusText();
         }
 
         public void OnPointerDown(PointerEventData eventData)
         {
+            if (captureSnapshotPanel != null && captureSnapshotPanel.activeSelf) return;
             if (_battery <= 5f) return;
             _isHolding = true;
             _fx?.PlaySfx("sfx_nvg_on");
@@ -112,6 +150,13 @@ namespace Napolitan.UI
 
         private void Update()
         {
+            if (_snapshotTimer > 0f)
+            {
+                _snapshotTimer -= Time.unscaledDeltaTime;
+                if (_snapshotTimer <= 0f)
+                    HideSnapshotPanel();
+            }
+
             if (_isHolding)
             {
                 float rankEff = OfficeCareerManager.Profile.rankIndex >= 2 ? 0.8f : 1.0f;
@@ -125,16 +170,16 @@ namespace Napolitan.UI
                     return;
                 }
 
-                // 야간투시 녹색 노이즈 미세 깜빡임 연출
-                float noiseAmp = _hasEnergyNoise ? 0.14f : 0.06f;
-                float flicker = 0.28f + Mathf.PerlinNoise(Time.unscaledTime * 22f, 0f) * noiseAmp;
+                float noiseAmp = _hasEnergyNoise ? 0.16f : 0.08f;
+                float flicker = 0.65f + Mathf.PerlinNoise(Time.unscaledTime * 22f, 0f) * noiseAmp;
                 if (imgNightVisionOverlay != null)
                 {
                     imgNightVisionOverlay.gameObject.SetActive(true);
-                    imgNightVisionOverlay.color = new Color(0.08f, 0.82f, 0.36f, flicker);
+                    imgNightVisionOverlay.color = imgNightVisionOverlay.sprite != null
+                        ? new Color(1f, 1f, 1f, Mathf.Clamp01(flicker))
+                        : new Color(0.08f, 0.82f, 0.36f, flicker * 0.45f);
                 }
 
-                // 숨은 이상현상 스캔 진행
                 if (_hasAnomalyInRoom && !_anomalyCapturedInRoom)
                 {
                     _scanProgress += Time.unscaledDeltaTime;
@@ -143,8 +188,7 @@ namespace Napolitan.UI
                     if (imgHiddenAnomaly != null)
                     {
                         imgHiddenAnomaly.gameObject.SetActive(true);
-                        // 어둠 속 검은 형체가 서서히 윤곽을 드러냄
-                        imgHiddenAnomaly.color = new Color(0.01f, 0.02f, 0.02f, Mathf.Lerp(0.15f, 0.88f, ratio));
+                        imgHiddenAnomaly.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.24f, 0.96f, ratio));
                     }
 
                     if (txtWhisperOverlay != null)
@@ -154,22 +198,19 @@ namespace Napolitan.UI
                     }
 
                     if (_scanProgress >= scanCompleteSeconds)
-                    {
                         CaptureAnomaly();
-                    }
                 }
                 else if (txtWhisperOverlay != null)
                 {
                     txtWhisperOverlay.gameObject.SetActive(true);
                     txtWhisperOverlay.text = _anomalyCapturedInRoom
-                        ? "[NVG] 이 구역의 이상 증거는 이미 바디캠에 기록되었습니다."
+                        ? "[NVG] 이 구역의 인영 사진이 이미 녹화되었습니다."
                         : "[NVG] 특이 실루엣 없음 — 주변 소음만 녹음 중...";
                 }
             }
-            else
+            else if (_battery < 100f)
             {
-                if (_battery < 100f)
-                    _battery = Mathf.Min(100f, _battery + rechargePerSec * Time.unscaledDeltaTime);
+                _battery = Mathf.Min(100f, _battery + rechargePerSec * Time.unscaledDeltaTime);
             }
 
             UpdateStatusText();
@@ -178,20 +219,97 @@ namespace Napolitan.UI
         private void CaptureAnomaly()
         {
             _anomalyCapturedInRoom = true;
+            _isHolding = false;
+            _scanProgress = 0f;
+
             string key = $"{_currentThemeID}_{_currentRoomID}";
             _sessionCapturedKeys.Add(key);
             OfficeCareerManager.RegisterAnomaly(key);
 
+            _fx?.PlaySfx("sfx_sudden_event");
             _fx?.PlaySfx("sfx_glitch");
-            _fx?.PlaySfx("sfx_alert");
+
+            if (btnReplaySnapshot != null && _currentCapturePhotoSprite != null)
+                btnReplaySnapshot.gameObject.SetActive(true);
+
+            ShowSnapshotPanel(manualOpen: false);
 
             if (txtWhisperOverlay != null)
             {
                 txtWhisperOverlay.gameObject.SetActive(true);
-                txtWhisperOverlay.text = $"<color=#FDE68A><b>[바디캠 증거 확보!]</b> {_currentClueText}</color>";
+                txtWhisperOverlay.text = $"<color=#FDE68A><b>[인영 녹화 완료]</b> {_currentClueText}</color>";
             }
 
             OnAnomalyDiscovered?.Invoke(key, _currentClueText);
+        }
+
+        private void ShowSnapshotPanel(bool manualOpen)
+        {
+            if (captureSnapshotPanel == null) return;
+            if (imgCapturedPhoto != null)
+            {
+                imgCapturedPhoto.sprite = _currentCapturePhotoSprite != null ? _currentCapturePhotoSprite : _defaultSilhouette;
+                imgCapturedPhoto.color = Color.white;
+                imgCapturedPhoto.enabled = imgCapturedPhoto.sprite != null;
+            }
+            if (txtCapturedCaption != null)
+                txtCapturedCaption.text = $"<color=#4ADE80><b>● REC CAPTURED</b></color>  [{_currentRoomName}] 검은 인영 녹화 사진  (탭하여 닫기)";
+
+            captureSnapshotPanel.SetActive(true);
+            _snapshotTimer = manualOpen ? 0f : snapshotHoldSeconds;
+        }
+
+        private void HideSnapshotPanel()
+        {
+            _snapshotTimer = 0f;
+            if (captureSnapshotPanel != null)
+                captureSnapshotPanel.SetActive(false);
+        }
+
+        private Sprite LoadAnomalySprite(string themeID, string roomID)
+        {
+            var spr = LoadSpriteOrTex($"Themes/{themeID}/ANOMALY/{roomID}");
+            if (spr != null) return spr;
+
+            var all = Resources.LoadAll<Sprite>($"Themes/{themeID}/ANOMALY");
+            if (all != null)
+            {
+                for (int i = 0; i < all.Length; i++)
+                {
+                    if (string.Equals(all[i].name, roomID, StringComparison.OrdinalIgnoreCase))
+                        return all[i];
+                }
+            }
+            return null;
+        }
+
+        private Sprite LoadCapturePhotoFallback(string themeID)
+        {
+            var spr = LoadSpriteOrTex($"Themes/{themeID}/ANOMALY/anomaly_capture_default");
+            if (spr != null) return spr;
+
+            var all = Resources.LoadAll<Sprite>($"Themes/{themeID}/ANOMALY");
+            if (all != null && all.Length > 0) return all[0];
+
+            spr = LoadSpriteOrTex("UI/anomaly_capture_default");
+            return spr != null ? spr : _defaultSilhouette;
+        }
+
+        private Sprite LoadSpriteOrTex(string path)
+        {
+            var spr = Resources.Load<Sprite>(path);
+            if (spr != null) return spr;
+
+            var tex = Resources.Load<Texture2D>(path);
+            if (tex == null) return null;
+
+            if (_texSpriteCache.TryGetValue(path, out var cached) && cached != null)
+                return cached;
+
+            var created = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+            created.name = tex.name;
+            _texSpriteCache[path] = created;
+            return created;
         }
 
         private void ResetOverlaysImmediate()
@@ -199,7 +317,7 @@ namespace Napolitan.UI
             if (imgNightVisionOverlay != null)
                 imgNightVisionOverlay.gameObject.SetActive(false);
             if (imgHiddenAnomaly != null)
-                imgHiddenAnomaly.color = new Color(0.01f, 0.02f, 0.02f, 0f);
+                imgHiddenAnomaly.color = new Color(1f, 1f, 1f, 0f);
             if (txtWhisperOverlay != null && !_anomalyCapturedInRoom)
                 txtWhisperOverlay.gameObject.SetActive(false);
         }
@@ -207,21 +325,8 @@ namespace Napolitan.UI
         private void UpdateStatusText()
         {
             if (txtNvgStatus == null) return;
-            string mode = _isHolding ? "<color=#4ADE80>NVG ON</color>" : "화면 꾹 눌러 야간투시";
+            string mode = _isHolding ? "<color=#4ADE80>NVG ON</color>" : "꾹 눌러 야간투시";
             txtNvgStatus.text = $"{mode} | BAT {Mathf.RoundToInt(_battery)}%";
-        }
-
-        private string BuildClueText(string themeID, string roomName, int visits)
-        {
-            if (themeID == "AQUA")
-                return visits >= 2
-                    ? $"[{roomName}] 재방문 시 유리 너머 검은 실루엣 위치가 이전보다 가까워짐."
-                    : $"[{roomName}] 좌측 어둠 속에서 사람 형태의 검은 그림자 및 젖은 숨소리 포착.";
-            if (themeID == "SCHOOL")
-                return visits >= 2
-                    ? $"[{roomName}] 닫혀 있던 문틈 뒤로 특징 없는 검은 형체가 서 있음."
-                    : $"[{roomName}] 복도 끝 음영 구역에서 움직이지 않는 검은 인영 녹화됨.";
-            return $"[{roomName}] 육안으로 보이지 않던 미확인 검은 실루엣 바디캠 기록 완료.";
         }
     }
 }

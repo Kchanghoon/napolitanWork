@@ -7,19 +7,17 @@ using Napolitan.UI;
 
 public static class NapolitanMetaUIBuilder
 {
-    // 90년대 관공서/사내 그룹웨어 + 오피스 호러 팔레트
-    private static readonly Color ColWinBg = new Color(0.08f, 0.10f, 0.13f, 0.92f);
-    private static readonly Color ColHeaderBlue = new Color(0.09f, 0.24f, 0.42f, 0.98f);
-    private static readonly Color ColCardBg = new Color(0.11f, 0.13f, 0.17f, 0.94f);
-    private static readonly Color ColDispatchBg = new Color(0.22f, 0.09f, 0.11f, 0.96f);
-    private static readonly Color ColBevelLight = new Color(0.45f, 0.55f, 0.68f, 0.65f);
-    private static readonly Color ColBevelDark = new Color(0.02f, 0.03f, 0.04f, 0.90f);
-    private static readonly Color ColTextMain = new Color(0.94f, 0.95f, 0.97f, 1.00f);
-    private static readonly Color ColTextSub = new Color(0.65f, 0.73f, 0.82f, 1.00f);
-    private static readonly Color ColAlertRed = new Color(0.95f, 0.35f, 0.38f, 1.00f);
-    private static readonly Color ColTagGreen = new Color(0.30f, 0.80f, 0.58f, 1.00f);
-    private static readonly Color ColTagAmber = new Color(0.96f, 0.72f, 0.28f, 1.00f);
-    private static readonly Color ColTagBlue = new Color(0.36f, 0.68f, 0.96f, 1.00f);
+    private static readonly Color ColWinBg       = new Color(0.06f, 0.08f, 0.12f, 0.96f);
+    private static readonly Color ColCardBg      = new Color(0.10f, 0.14f, 0.19f, 0.94f);
+    private static readonly Color ColDispatchBg  = new Color(0.28f, 0.09f, 0.12f, 0.96f);
+    private static readonly Color ColBevelLight  = new Color(0.42f, 0.54f, 0.68f, 0.65f);
+    private static readonly Color ColBevelDark   = new Color(0.02f, 0.03f, 0.04f, 0.90f);
+    private static readonly Color ColTextMain    = new Color(0.95f, 0.96f, 0.98f, 1.00f);
+    private static readonly Color ColTextMuted   = new Color(0.68f, 0.76f, 0.84f, 1.00f);
+    private static readonly Color ColAlertRed    = new Color(0.94f, 0.34f, 0.38f, 1.00f);
+    private static readonly Color ColTagGreen    = new Color(0.32f, 0.84f, 0.60f, 1.00f);
+    private static readonly Color ColTagAmber    = new Color(0.96f, 0.74f, 0.28f, 1.00f);
+    private static readonly Color ColTagBlue     = new Color(0.34f, 0.72f, 0.98f, 1.00f);
 
     [MenuItem("Napolitan/Build Title & Meta UI (Step 5)")]
     public static void BuildMetaUI()
@@ -35,112 +33,160 @@ public static class NapolitanMetaUIBuilder
         var inGameCtrl = canvasGo.GetComponent<InGameUIController>();
         var btnPrefab = AssetDatabase.LoadAssetAtPath<Button>("Assets/Prefabs/UI/ActionButtonPrefab.prefab");
 
-        // 기존 배경 이미지 보존
-        Sprite savedBgSprite = null;
         var oldTitle = safePanel.Find("TitleRootPanel");
-        if (oldTitle != null)
+        if (oldTitle != null) Undo.DestroyObjectImmediate(oldTitle.gameObject);
+
+        // 1) 풀블리드 배경: 사진 2 스타일의 우천 심야 공단 본사 배경 우선 로드
+        Sprite bgSprite = Resources.Load<Sprite>("UI/bg_title_office");
+        if (bgSprite == null)
         {
-            var oldImg = oldTitle.GetComponent<Image>();
-            if (oldImg != null) savedBgSprite = oldImg.sprite;
-            Undo.DestroyObjectImmediate(oldTitle.gameObject);
+            string preservedPath = SessionState.GetString("Napolitan_PreservedTitleBgPath", "");
+            if (!string.IsNullOrEmpty(preservedPath))
+                bgSprite = AssetDatabase.LoadAssetAtPath<Sprite>(preservedPath);
         }
 
-        var titleRoot = CreatePanel(safePanel, "TitleRootPanel", savedBgSprite != null ? Color.white : new Color(0.04f, 0.05f, 0.07f, 1f));
+        var titleRoot = CreatePanel(safePanel, "TitleRootPanel", bgSprite != null ? Color.white : new Color(0.04f, 0.05f, 0.08f, 1f));
         SetStretch(titleRoot, 0, 0, 0, 0);
-        if (savedBgSprite != null)
+        if (bgSprite != null)
         {
             var bgImg = titleRoot.GetComponent<Image>();
-            bgImg.sprite = savedBgSprite;
-            bgImg.preserveAspect = true;
+            bgImg.sprite = bgSprite;
+            bgImg.preserveAspect = false;
         }
 
-        // 하단부만 살짝 어둡게 눌러주는 비네팅 (중앙 모니터 배경은 선명하게 노출)
-        var dimOverlay = CreatePanel(titleRoot, "BgReadabilityTint", new Color(0.02f, 0.03f, 0.05f, 0.25f));
+        // 상단/하단만 부드럽게 눌러 배경 본사 건물을 시원하게 살려주는 그라데이션 오버레이
+        var vigSpr = Resources.Load<Sprite>("UI/overlay_title_vignette");
+        var dimOverlay = CreatePanel(titleRoot, "BgReadabilityTint", vigSpr != null ? Color.white : new Color(0.02f, 0.03f, 0.05f, 0.35f));
         SetStretch(dimOverlay, 0, 0, 0, 0);
+        if (vigSpr != null) dimOverlay.GetComponent<Image>().sprite = vigSpr;
         dimOverlay.GetComponent<Image>().raycastTarget = false;
 
-        // ── 1) 최상단 사내 그룹웨어 상태바 ──
-        var sysBar = CreatePanel(titleRoot, "IntranetTopBar", ColHeaderBlue);
-        sysBar.anchorMin = new Vector2(0, 1); sysBar.anchorMax = new Vector2(1, 1);
-        sysBar.pivot = new Vector2(0.5f, 1); sysBar.sizeDelta = new Vector2(0, 72);
-        AddBevel(sysBar.gameObject);
+        // ── 2) 상단 클린 코퍼레이트 브랜드 헤더 (불투명 네모 박스 제거 — 사진 2 스타일) ──
+        var brandHeader = CreatePanel(titleRoot, "CorporateBrandHeader", Color.clear);
+        brandHeader.anchorMin = new Vector2(0, 1); brandHeader.anchorMax = new Vector2(1, 1);
+        brandHeader.pivot = new Vector2(0.5f, 1); brandHeader.sizeDelta = new Vector2(0, 210);
+        brandHeader.anchoredPosition = new Vector2(0, -34);
 
-        var sysTxt = CreateText(sysBar, "Txt_SysStatus", "  ■ (주)나폴리탄 특수환경관리공단  |  현장대응 3팀 (연차: 0일)", 23, TextAlignmentOptions.Left);
-        SetStretch(sysTxt.rectTransform, 20, 4, 20, 4);
+        // 좌측 [N] 공단 엠블럼 배지
+        var emblem = CreatePanel(brandHeader, "CorpEmblem", new Color(0.08f, 0.13f, 0.20f, 0.88f));
+        emblem.anchorMin = new Vector2(0, 1); emblem.anchorMax = new Vector2(0, 1);
+        emblem.pivot = new Vector2(0, 1); emblem.sizeDelta = new Vector2(96, 96);
+        emblem.anchoredPosition = new Vector2(46, -16);
+        AddOutline(emblem.gameObject, new Color(0.75f, 0.85f, 0.96f, 0.85f));
+        var embTxt = CreateText(emblem, "Txt_N", "N", 56, TextAlignmentOptions.Center);
+        embTxt.fontStyle = FontStyles.Bold;
+        SetStretch(embTxt.rectTransform, 0, 0, 0, 0);
 
-        // ── 2) 상단 타이틀 윈도우 카드 (컴팩트하게 줄여 배경 모니터 시야 확보) ──
-        var headerCard = CreatePanel(titleRoot, "CompanyHeaderCard", ColWinBg);
-        headerCard.anchorMin = new Vector2(0.06f, 1); headerCard.anchorMax = new Vector2(0.94f, 1);
-        headerCard.pivot = new Vector2(0.5f, 1); headerCard.sizeDelta = new Vector2(0, 240);
-        headerCard.anchoredPosition = new Vector2(0, -104);
-        AddBevel(headerCard.gameObject);
+        // 공단명 & 영문 서브타이틀
+        var corpName = CreateText(brandHeader, "Txt_CorpName", "(주)나폴리탄\n특수환경관리공단", 36, TextAlignmentOptions.Left);
+        corpName.fontStyle = FontStyles.Bold;
+        corpName.lineSpacing = -4f;
+        corpName.rectTransform.anchorMin = new Vector2(0, 1); corpName.rectTransform.anchorMax = new Vector2(0.75f, 1);
+        corpName.rectTransform.pivot = new Vector2(0, 1);
+        corpName.rectTransform.offsetMin = new Vector2(160, -112);
+        corpName.rectTransform.offsetMax = new Vector2(-10, -14);
 
-        var badgeTag = CreateText(headerCard, "Txt_BadgeTag", "● 근태 시스템 접속됨  |  야간 외근 배차 대기 중", 23, TextAlignmentOptions.Left);
-        badgeTag.color = ColTagGreen;
-        badgeTag.rectTransform.anchorMin = new Vector2(0, 1); badgeTag.rectTransform.anchorMax = new Vector2(1, 1);
-        badgeTag.rectTransform.pivot = new Vector2(0.5f, 1); badgeTag.rectTransform.sizeDelta = new Vector2(0, 44);
-        badgeTag.rectTransform.anchoredPosition = new Vector2(32, -20);
+        var corpEng = CreateText(brandHeader, "Txt_CorpEng", "NAPOLITAN SPECIAL ENVIRONMENT MANAGEMENT CORP.", 15, TextAlignmentOptions.Left);
+        corpEng.color = ColTextMuted;
+        corpEng.characterSpacing = 1.5f;
+        corpEng.rectTransform.anchorMin = new Vector2(0, 1); corpEng.rectTransform.anchorMax = new Vector2(1, 1);
+        corpEng.rectTransform.pivot = new Vector2(0, 1);
+        corpEng.rectTransform.offsetMin = new Vector2(48, -148);
+        corpEng.rectTransform.offsetMax = new Vector2(-48, -120);
 
-        var logo = CreateText(headerCard, "Txt_MainLogo", "특수현장 외근일지", 60, TextAlignmentOptions.Left);
-        logo.fontStyle = FontStyles.Bold;
-        logo.rectTransform.anchorMin = new Vector2(0, 1); logo.rectTransform.anchorMax = new Vector2(1, 1);
-        logo.rectTransform.pivot = new Vector2(0.5f, 1); logo.rectTransform.sizeDelta = new Vector2(0, 86);
-        logo.rectTransform.anchoredPosition = new Vector2(32, -68);
+        // 우상단 감성 태그라인
+        var motto = CreateText(brandHeader, "Txt_Motto", "오늘도, 무사히.", 26, TextAlignmentOptions.Right);
+        motto.color = new Color(0.84f, 0.90f, 0.96f, 0.92f);
+        motto.rectTransform.anchorMin = new Vector2(0.55f, 1); motto.rectTransform.anchorMax = new Vector2(1, 1);
+        motto.rectTransform.pivot = new Vector2(1, 1);
+        motto.rectTransform.offsetMin = new Vector2(0, -64);
+        motto.rectTransform.offsetMax = new Vector2(-46, -22);
 
-        var sub = CreateText(headerCard, "Txt_SubLogo", "※ 안전수칙 미준수 시 산재 처리 및 야간수당 지급이 제한됩니다.", 23, TextAlignmentOptions.Left);
-        sub.color = ColAlertRed;
-        sub.rectTransform.anchorMin = new Vector2(0, 1); sub.rectTransform.anchorMax = new Vector2(1, 1);
-        sub.rectTransform.pivot = new Vector2(0.5f, 1); sub.rectTransform.sizeDelta = new Vector2(0, 56);
-        sub.rectTransform.anchoredPosition = new Vector2(32, -162);
+        // ── 3) 하단 통합 다크 글래스 업무 콘솔 (y: 0.04 ~ 0.54, 중앙 본사 건물 완전 노출) ──
+        var console = CreatePanel(titleRoot, "TitleConsolePanel", new Color(0.05f, 0.08f, 0.12f, 0.88f));
+        ApplyNineSlice(console.gameObject, "UI/panel_glass_dark");
+        console.anchorMin = new Vector2(0.05f, 0.045f);
+        console.anchorMax = new Vector2(0.95f, 0.545f);
+        console.offsetMin = Vector2.zero; console.offsetMax = Vector2.zero;
 
-        // ── 3) 하단 업무 단말기 도크 (메인 배차 카드 1개 + 2x2 그리드 버튼 4개) ──
-        var dockArea = CreatePanel(titleRoot, "OfficeActionDock", Color.clear);
-        dockArea.anchorMin = new Vector2(0.06f, 0.06f);
-        dockArea.anchorMax = new Vector2(0.94f, 0.43f);
-        dockArea.offsetMin = Vector2.zero;
-        dockArea.offsetMax = Vector2.zero;
+        // 콘솔 헤더: 타이틀 + 상태 문구
+        var mainTitle = CreateText(console, "Txt_MainLogo", "특수현장 외근일지", 50, TextAlignmentOptions.Center);
+        mainTitle.fontStyle = FontStyles.Bold;
+        mainTitle.rectTransform.anchorMin = new Vector2(0, 1); mainTitle.rectTransform.anchorMax = new Vector2(1, 1);
+        mainTitle.rectTransform.pivot = new Vector2(0.5f, 1);
+        mainTitle.rectTransform.offsetMin = new Vector2(28, -88);
+        mainTitle.rectTransform.offsetMax = new Vector2(-28, -22);
 
-        // [메인 Hero 버튼] 금일 야간 외근지 선택 (상단 전체 폭, 2줄 구성 + [NEW] 배지)
-        var btnNew = CreateHeroDispatchBtn(dockArea);
+        var subTitle = CreateText(console, "Txt_SubLogo", "긴급배차가 도착했습니다. 안전수칙 미준수 시 산재 처리가 제한됩니다.", 21, TextAlignmentOptions.Center);
+        subTitle.color = ColTextMuted;
+        subTitle.rectTransform.anchorMin = new Vector2(0, 1); subTitle.rectTransform.anchorMax = new Vector2(1, 1);
+        subTitle.rectTransform.pivot = new Vector2(0.5f, 1);
+        subTitle.rectTransform.offsetMin = new Vector2(28, -124);
+        subTitle.rectTransform.offsetMax = new Vector2(-28, -90);
+
+        // 콘솔 내부 슬림 사원증/수당 스트립 (OfficeUpgradeUIController가 바인딩)
+        var careerStrip = CreatePanel(console, "CareerStatusBar", new Color(0.04f, 0.07f, 0.11f, 0.92f));
+        careerStrip.anchorMin = new Vector2(0, 1); careerStrip.anchorMax = new Vector2(1, 1);
+        careerStrip.pivot = new Vector2(0.5f, 1);
+        careerStrip.offsetMin = new Vector2(28, -184);
+        careerStrip.offsetMax = new Vector2(-28, -134);
+        AddOutline(careerStrip.gameObject, new Color(0.28f, 0.38f, 0.50f, 0.65f));
+        var txtCareer = CreateText(careerStrip, "Txt_Career", "직급 수습 인턴 (EXP 0)  |  수당 ₩15,000  |  증거 0건", 22, TextAlignmentOptions.Center);
+        SetStretch(txtCareer.rectTransform, 14, 4, 14, 4);
+
+        // [Hero 버튼] 긴급배차: 금일 야간 외근지 선택
+        var btnNew = CreateHeroDispatchBtn(console);
         var newRt = btnNew.GetComponent<RectTransform>();
-        newRt.anchorMin = new Vector2(0, 0.64f);
-        newRt.anchorMax = new Vector2(1, 1.0f);
-        newRt.offsetMin = Vector2.zero;
-        newRt.offsetMax = Vector2.zero;
+        newRt.anchorMin = new Vector2(0, 1); newRt.anchorMax = new Vector2(1, 1);
+        newRt.pivot = new Vector2(0.5f, 1);
+        newRt.offsetMin = new Vector2(28, -328);
+        newRt.offsetMax = new Vector2(-28, -200);
 
-        // [하단 2x2 그리드 컨테이너] 나머지 4개 메뉴를 2열 카드 타일로 배치
-        var gridBox = CreatePanel(dockArea, "SubMenuGrid", Color.clear);
-        gridBox.anchorMin = new Vector2(0, 0);
-        gridBox.anchorMax = new Vector2(1, 0.60f);
-        gridBox.offsetMin = Vector2.zero;
-        gridBox.offsetMax = Vector2.zero;
+        // [슬림 이어쓰기 버튼]
+        var (btnCont, txtCont) = CreateSlimContinueBtn(console);
+        var contRt = btnCont.GetComponent<RectTransform>();
+        contRt.anchorMin = new Vector2(0, 1); contRt.anchorMax = new Vector2(1, 1);
+        contRt.pivot = new Vector2(0.5f, 1);
+        contRt.offsetMin = new Vector2(28, -422);
+        contRt.offsetMax = new Vector2(-28, -342);
+
+        // [2x2 정돈된 사내 유틸리티 그리드: 사건사고 기록부 / 직전 보고서 / 사내 매점 / 사내 공지]
+        var gridBox = CreatePanel(console, "SubMenuGrid", Color.clear);
+        gridBox.anchorMin = new Vector2(0, 0); gridBox.anchorMax = new Vector2(1, 1);
+        gridBox.offsetMin = new Vector2(28, 128);
+        gridBox.offsetMax = new Vector2(-28, -438);
 
         var glg = gridBox.gameObject.AddComponent<GridLayoutGroup>();
         glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
         glg.constraintCount = 2;
         glg.spacing = new Vector2(18, 18);
-        glg.cellSize = new Vector2(466, 195);
+        glg.cellSize = new Vector2(449, 178);
 
-        // 1) 이어하기 타일
-        var (btnCont, txtCont) = CreateTileCardBtn(gridBox, "Btn_Continue",
-            "DOC-01 // 임시저장", "외근 일지 이어쓰기", ColTagGreen);
+        var (btnDex, _)    = CreateTileCardBtn(gridBox, "Btn_Dex",     "HR-LOG // 인사기록",   "사건사고 기록부", ColTagAmber);
+        var (btnLast, _)   = CreateTileCardBtn(gridBox, "Btn_LastRun", "RPT-99 // 결재서류",   "직전 외근 보고서", ColAlertRed);
+        var (btnShop, _)   = CreateTileCardBtn(gridBox, "Btn_Shop",    "SUP-01 // 사내매점",   "외근 보급품 구매", ColTagGreen);
+        var (btnNotice, _) = CreateTileCardBtn(gridBox, "Btn_Notice",  "INT-02 // 공지사항",   "사내 공지 & 발령", ColTagBlue);
 
-        // 2) 엔딩 도감 타일
-        var (btnDex, _) = CreateTileCardBtn(gridBox, "Btn_Dex",
-            "HR-LOG // 인사기록", "사건사고 기록부", ColTagAmber);
+        // [하단 환경설정 슬림바]
+        var btnSet = CreateModalBtn(console, "Btn_Settings", "SYS-CFG  |  단말기 환경설정 (출력 속도 · 글자 크기 · 접근성)", new Color(0.11f, 0.15f, 0.21f, 0.96f));
+        var setRt = btnSet.GetComponent<RectTransform>();
+        setRt.anchorMin = new Vector2(0, 0); setRt.anchorMax = new Vector2(1, 0);
+        setRt.pivot = new Vector2(0.5f, 0);
+        setRt.offsetMin = new Vector2(28, 30);
+        setRt.offsetMax = new Vector2(-28, 110);
 
-        // 3) 이전 결과 요약 타일
-        var (btnLast, _) = CreateTileCardBtn(gridBox, "Btn_LastRun",
-            "RPT-99 // 결재서류", "직전 외근 보고서", ColAlertRed);
+        // 최하단 저작권/버전 라인
+        var verTxt = CreateText(titleRoot, "Txt_FooterVer", "Ver. 1.2.0 (Patch 02)   —   나폴리탄, 그 이름 아래, 또 다른 현장이 시작됩니다", 18, TextAlignmentOptions.Center);
+        verTxt.color = new Color(0.60f, 0.68f, 0.78f, 0.85f);
+        verTxt.rectTransform.anchorMin = new Vector2(0, 0); verTxt.rectTransform.anchorMax = new Vector2(1, 0);
+        verTxt.rectTransform.pivot = new Vector2(0.5f, 0);
+        verTxt.rectTransform.offsetMin = new Vector2(24, 18);
+        verTxt.rectTransform.offsetMax = new Vector2(-24, 54);
 
-        // 4) 환경설정 타일
-        var (btnSet, _) = CreateTileCardBtn(gridBox, "Btn_Settings",
-            "SYS-CFG // 단말설정", "출력 및 화면 설정", ColTagBlue);
-
-        // ── 4) 메타 모달 4종 ──
-        var (mTheme, themeRoot, bCloseTheme) = CreateScrollModal(titleRoot, "Modal_ThemeSelect", "금일 야간 외근 배차 목록", "창 닫기");
+        // ── 4) 메타 모달 4종 (정렬·잘림 완전 해결 + ModalScrollFixer 부착) ──
+        var (mTheme, themeRoot, bCloseTheme) = CreateScrollModal(titleRoot, "Modal_ThemeSelect", "DISPATCH // FIELD ASSIGNMENT", "금일 야간 외근 배차 목록", "창 닫기", ColAlertRed);
         var (mDex, dexProg, dexBody, bCloseDex) = CreateDexModal(titleRoot);
-        var (mLast, lastBody, bCloseLast) = CreateSimpleTextModal(titleRoot, "Modal_LastRun", "직전 외근 결과 보고서", "결재 확인");
+        var (mLast, lastBody, bCloseLast) = CreateSimpleTextModal(titleRoot, "Modal_LastRun", "REPORT // PREVIOUS SHIFT", "직전 외근 결과 보고서", "결재 확인", ColTagAmber);
         var (mSet, slSpeed, tgColor, bReset, bCloseSet) = CreateSettingsModal(titleRoot);
 
         // ── 5) MetaUIController 바인딩 ──
@@ -178,49 +224,74 @@ public static class NapolitanMetaUIBuilder
         so.FindProperty("btnCloseSettings").objectReferenceValue = bCloseSet;
         so.ApplyModifiedPropertiesWithoutUndo();
 
-        Debug.Log("<color=#4ADE80>[NapolitanMetaUIBuilder] 입체 베벨 + 배차 카드 + 2x2 사내 단말기 타일 버튼 개편 완료!</color>");
+        Debug.Log("<color=#4ADE80>[NapolitanMetaUIBuilder] Patch 02 타이틀 전면 개편(사진 2 톤) + 모달 잘림/정렬 수정 완료!</color>");
     }
 
-    // ─── 커스텀 오피스 버튼 빌더 ───
+    private static void ApplyNineSlice(GameObject go, string resourcePath)
+    {
+        var spr = Resources.Load<Sprite>(resourcePath);
+        if (spr == null) return;
+        var img = go.GetComponent<Image>();
+        if (img == null) return;
+        img.sprite = spr;
+        img.type = Image.Type.Sliced;
+        img.color = Color.white;
+    }
+
     private static Button CreateHeroDispatchBtn(Transform parent)
     {
         var go = new GameObject("Btn_NewRun", typeof(RectTransform), typeof(Image), typeof(Button));
         go.transform.SetParent(parent, false);
         go.GetComponent<Image>().color = ColDispatchBg;
+        ApplyNineSlice(go, "UI/btn_metal_alert");
         AddBevel(go);
 
-        // 좌측 강조 스트라이프 바
         var strip = CreatePanel(go.transform, "AccentStrip", ColAlertRed);
         strip.anchorMin = new Vector2(0, 0); strip.anchorMax = new Vector2(0, 1);
-        strip.pivot = new Vector2(0, 0.5f); strip.sizeDelta = new Vector2(14, 0);
+        strip.pivot = new Vector2(0, 0.5f); strip.sizeDelta = new Vector2(10, 0);
 
-        // 우측 [긴급배차] 배지 박스
-        var badge = CreatePanel(go.transform, "UrgentBadge", ColAlertRed);
+        var badge = CreatePanel(go.transform, "UrgentBadge", new Color(0.76f, 0.18f, 0.22f, 0.96f));
         badge.anchorMin = new Vector2(1, 0.5f); badge.anchorMax = new Vector2(1, 0.5f);
-        badge.pivot = new Vector2(1, 0.5f); badge.sizeDelta = new Vector2(160, 54);
-        badge.anchoredPosition = new Vector2(-28, 0);
-        var bTxt = CreateText(badge, "Txt_Badge", "출근 / 배차 ▸", 24, TextAlignmentOptions.Center);
-        bTxt.fontStyle = FontStyles.Bold;
-        bTxt.raycastTarget = false;
-        SetStretch(bTxt.rectTransform, 4, 4, 4, 4);
+        badge.pivot = new Vector2(1, 0.5f); badge.sizeDelta = new Vector2(168, 56);
+        badge.anchoredPosition = new Vector2(-24, 0);
+        var bTxt = CreateText(badge, "Txt_Badge", "배차 확정 ▸", 24, TextAlignmentOptions.Center);
+        bTxt.fontStyle = FontStyles.Bold; bTxt.raycastTarget = false;
+        SetStretch(bTxt.rectTransform, 6, 4, 6, 4);
 
-        // 상단 소제목
-        var sub = CreateText(go.transform, "SubLabel", "[DISPATCH-00] 현장대응 3팀 야간 당직 할당 (야간수당 1.5배)", 23, TextAlignmentOptions.Left);
-        sub.color = ColTagAmber;
-        sub.raycastTarget = false;
+        var sub = CreateText(go.transform, "SubLabel", "▲ 긴급배차  |  현장대응 3팀 야간 당직 (수당 1.5배)", 21, TextAlignmentOptions.Left);
+        sub.color = ColTagAmber; sub.raycastTarget = false;
         sub.rectTransform.anchorMin = new Vector2(0, 1); sub.rectTransform.anchorMax = new Vector2(1, 1);
-        sub.rectTransform.pivot = new Vector2(0.5f, 1); sub.rectTransform.sizeDelta = new Vector2(0, 42);
-        sub.rectTransform.anchoredPosition = new Vector2(36, -24);
+        sub.rectTransform.pivot = new Vector2(0.5f, 1);
+        sub.rectTransform.offsetMin = new Vector2(30, -56);
+        sub.rectTransform.offsetMax = new Vector2(-204, -18);
 
-        // 하단 메인 타이틀
-        var main = CreateText(go.transform, "MainLabel", "금일 야간 외근지 선택", 38, TextAlignmentOptions.Left);
-        main.fontStyle = FontStyles.Bold;
-        main.raycastTarget = false;
+        var main = CreateText(go.transform, "MainLabel", "금일 야간 외근지 선택", 35, TextAlignmentOptions.Left);
+        main.fontStyle = FontStyles.Bold; main.raycastTarget = false;
         main.rectTransform.anchorMin = new Vector2(0, 0); main.rectTransform.anchorMax = new Vector2(1, 0);
-        main.rectTransform.pivot = new Vector2(0.5f, 0); main.rectTransform.sizeDelta = new Vector2(0, 64);
-        main.rectTransform.anchoredPosition = new Vector2(36, 22);
+        main.rectTransform.pivot = new Vector2(0.5f, 0);
+        main.rectTransform.offsetMin = new Vector2(30, 18);
+        main.rectTransform.offsetMax = new Vector2(-204, 72);
 
         return go.GetComponent<Button>();
+    }
+
+    private static (Button, TMP_Text) CreateSlimContinueBtn(Transform parent)
+    {
+        var go = new GameObject("Btn_Continue", typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(parent, false);
+        go.GetComponent<Image>().color = ColCardBg;
+        ApplyNineSlice(go, "UI/btn_metal_dark");
+        AddBevel(go);
+
+        var strip = CreatePanel(go.transform, "AccentStrip", ColTagGreen);
+        strip.anchorMin = new Vector2(0, 0); strip.anchorMax = new Vector2(0, 1);
+        strip.pivot = new Vector2(0, 0.5f); strip.sizeDelta = new Vector2(8, 0);
+
+        var txt = CreateText(go.transform, "Label", "▸ [임시저장] 작성 중인 외근 일지 이어쓰기", 26, TextAlignmentOptions.Left);
+        txt.fontStyle = FontStyles.Bold; txt.raycastTarget = false;
+        SetStretch(txt.rectTransform, 28, 8, 24, 8);
+
+        return (go.GetComponent<Button>(), txt);
     }
 
     private static (Button, TMP_Text) CreateTileCardBtn(Transform parent, string name, string codeTag, string title, Color accentColor)
@@ -228,31 +299,27 @@ public static class NapolitanMetaUIBuilder
         var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
         go.transform.SetParent(parent, false);
         go.GetComponent<Image>().color = ColCardBg;
+        ApplyNineSlice(go, "UI/btn_metal_dark");
         AddBevel(go);
 
-        // 상단 컬러 인덱스 탭 바
         var topStrip = CreatePanel(go.transform, "TopColorTab", accentColor);
         topStrip.anchorMin = new Vector2(0, 1); topStrip.anchorMax = new Vector2(1, 1);
-        topStrip.pivot = new Vector2(0.5f, 1); topStrip.sizeDelta = new Vector2(0, 8);
+        topStrip.pivot = new Vector2(0.5f, 1); topStrip.sizeDelta = new Vector2(0, 6);
 
-        // 좌측 상단 문서 코드
-        var codeTxt = CreateText(go.transform, "CodeTag", codeTag, 21, TextAlignmentOptions.Left);
-        codeTxt.color = accentColor;
-        codeTxt.raycastTarget = false;
+        var codeTxt = CreateText(go.transform, "CodeTag", codeTag, 20, TextAlignmentOptions.Left);
+        codeTxt.color = accentColor; codeTxt.raycastTarget = false;
         codeTxt.rectTransform.anchorMin = new Vector2(0, 1); codeTxt.rectTransform.anchorMax = new Vector2(1, 1);
-        codeTxt.rectTransform.pivot = new Vector2(0.5f, 1); codeTxt.rectTransform.sizeDelta = new Vector2(0, 40);
-        codeTxt.rectTransform.anchoredPosition = new Vector2(24, -22);
+        codeTxt.rectTransform.pivot = new Vector2(0.5f, 1);
+        codeTxt.rectTransform.offsetMin = new Vector2(26, -58);
+        codeTxt.rectTransform.offsetMax = new Vector2(-20, -22);
 
-        // 중앙 메인 기능명 (MetaUIController가 이어하기 문구를 갱신하는 타겟)
         var mainTxt = CreateText(go.transform, "Label", title, 28, TextAlignmentOptions.Left);
-        mainTxt.fontStyle = FontStyles.Bold;
-        mainTxt.raycastTarget = false;
-        SetStretch(mainTxt.rectTransform, 24, 24, 24, 66);
+        mainTxt.fontStyle = FontStyles.Bold; mainTxt.raycastTarget = false;
+        SetStretch(mainTxt.rectTransform, 26, 22, 22, 66);
 
         return (go.GetComponent<Button>(), mainTxt);
     }
 
-    // ─── 공통 헬퍼 ───
     private static RectTransform CreatePanel(Transform p, string n, Color c)
     {
         var go = new GameObject(n, typeof(RectTransform));
@@ -267,16 +334,18 @@ public static class NapolitanMetaUIBuilder
         rt.offsetMin = new Vector2(l, b); rt.offsetMax = new Vector2(-r, -t);
     }
 
-    // 90년대 Windows 스타일 입체 베벨 테두리 (밝은 외곽선 + 어두운 그림자)
+    private static void AddOutline(GameObject go, Color col)
+    {
+        var o = go.AddComponent<Outline>();
+        o.effectColor = col; o.effectDistance = new Vector2(1.5f, -1.5f);
+    }
+
     private static void AddBevel(GameObject go)
     {
         var o = go.AddComponent<Outline>();
-        o.effectColor = ColBevelLight;
-        o.effectDistance = new Vector2(1.5f, -1.5f);
-
+        o.effectColor = ColBevelLight; o.effectDistance = new Vector2(1.5f, -1.5f);
         var s = go.AddComponent<Shadow>();
-        s.effectColor = ColBevelDark;
-        s.effectDistance = new Vector2(4f, -5f);
+        s.effectColor = ColBevelDark; s.effectDistance = new Vector2(4f, -5f);
     }
 
     private static TMP_Text CreateText(Transform p, string n, string txt, float sz, TextAlignmentOptions al)
@@ -294,91 +363,158 @@ public static class NapolitanMetaUIBuilder
         var go = new GameObject(n, typeof(RectTransform), typeof(Image), typeof(Button));
         go.transform.SetParent(p, false);
         go.GetComponent<Image>().color = bg;
+        ApplyNineSlice(go, "UI/btn_metal_dark");
         AddBevel(go);
 
-        var t = CreateText(go.transform, "Label", label, 30, TextAlignmentOptions.Center);
-        t.raycastTarget = false;
-        SetStretch(t.rectTransform, 16, 8, 16, 8);
+        var t = CreateText(go.transform, "Label", label, 25, TextAlignmentOptions.Center);
+        t.fontStyle = FontStyles.Bold; t.raycastTarget = false;
+        SetStretch(t.rectTransform, 16, 6, 16, 6);
         return go.GetComponent<Button>();
     }
 
-    private static (GameObject, RectTransform, Button) CreateScrollModal(Transform p, string n, string title, string closeTxt)
+    private static (GameObject, RectTransform, Button) CreateScrollModal(Transform p, string n, string codeTag, string title, string closeTxt, Color accentColor)
     {
-        var dim = CreatePanel(p, n, new Color(0, 0, 0, 0.88f)); SetStretch(dim, 0, 0, 0, 0);
-        var box = CreatePanel(dim, "Win", new Color(0.07f, 0.09f, 0.12f, 0.98f)); SetStretch(box, 50, 190, 50, 190);
-        AddBevel(box.gameObject);
+        var dim = CreatePanel(p, n, new Color(0, 0, 0, 0.90f)); SetStretch(dim, 0, 0, 0, 0);
+        dim.gameObject.AddComponent<ModalScrollFixer>();
 
-        var header = CreatePanel(box, "WinHeader", ColHeaderBlue);
+        var box = CreatePanel(dim, "Win", ColWinBg);
+        ApplyNineSlice(box.gameObject, "UI/panel_modal_frame");
+        SetStretch(box, 42, 145, 42, 145);
+
+        var header = CreatePanel(box, "WinHeader", new Color(0.06f, 0.10f, 0.16f, 0.98f));
         header.anchorMin = new Vector2(0, 1); header.anchorMax = new Vector2(1, 1);
-        header.pivot = new Vector2(0.5f, 1); header.sizeDelta = new Vector2(0, 96);
-        header.anchoredPosition = Vector2.zero;
+        header.pivot = new Vector2(0.5f, 1); header.sizeDelta = new Vector2(0, 108);
 
-        var tt = CreateText(header, "Title", title, 34, TextAlignmentOptions.Left);
+        var topLine = CreatePanel(header, "AccentLine", accentColor);
+        topLine.anchorMin = new Vector2(0, 1); topLine.anchorMax = new Vector2(1, 1);
+        topLine.pivot = new Vector2(0.5f, 1); topLine.sizeDelta = new Vector2(0, 5);
+
+        var code = CreateText(header, "CodeTag", codeTag, 18, TextAlignmentOptions.Left);
+        code.color = accentColor;
+        code.rectTransform.anchorMin = new Vector2(0, 1); code.rectTransform.anchorMax = new Vector2(1, 1);
+        code.rectTransform.pivot = new Vector2(0.5f, 1);
+        code.rectTransform.offsetMin = new Vector2(34, -40);
+        code.rectTransform.offsetMax = new Vector2(-34, -14);
+
+        var tt = CreateText(header, "Title", title, 33, TextAlignmentOptions.Left);
         tt.fontStyle = FontStyles.Bold;
-        SetStretch(tt.rectTransform, 32, 8, 32, 8);
+        tt.rectTransform.anchorMin = new Vector2(0, 0); tt.rectTransform.anchorMax = new Vector2(1, 0);
+        tt.rectTransform.pivot = new Vector2(0.5f, 0);
+        tt.rectTransform.offsetMin = new Vector2(34, 14);
+        tt.rectTransform.offsetMax = new Vector2(-34, 62);
 
         var sv = new GameObject("Scroll", typeof(RectTransform), typeof(ScrollRect));
         sv.transform.SetParent(box, false);
-        SetStretch(sv.GetComponent<RectTransform>(), 24, 130, 24, 116);
+        SetStretch(sv.GetComponent<RectTransform>(), 16, 134, 16, 118);
+
         var vp = CreatePanel(sv.transform, "Viewport", Color.clear); SetStretch(vp, 0, 0, 0, 0);
         vp.gameObject.AddComponent<RectMask2D>();
+
         var ct = CreatePanel(vp, "Content", Color.clear);
         ct.anchorMin = new Vector2(0, 1); ct.anchorMax = new Vector2(1, 1); ct.pivot = new Vector2(0.5f, 1);
-        var vlg = ct.gameObject.AddComponent<VerticalLayoutGroup>();
-        vlg.spacing = 18; vlg.childControlWidth = true; vlg.childControlHeight = true; vlg.childForceExpandWidth = true;
-        ct.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        var sr = sv.GetComponent<ScrollRect>(); sr.viewport = vp; sr.content = ct; sr.horizontal = false;
+        ct.offsetMin = Vector2.zero; ct.offsetMax = Vector2.zero;
 
-        var cb = CreateModalBtn(box, "Btn_Close", closeTxt, new Color(0.14f, 0.18f, 0.24f, 1f));
+        var vlg = ct.gameObject.AddComponent<VerticalLayoutGroup>();
+        vlg.padding = new RectOffset(34, 34, 28, 28);
+        vlg.spacing = 18;
+        vlg.childControlWidth = true; vlg.childControlHeight = true;
+        vlg.childForceExpandWidth = true; vlg.childForceExpandHeight = false;
+        ct.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        var sr = sv.GetComponent<ScrollRect>();
+        sr.viewport = vp; sr.content = ct; sr.horizontal = false; sr.movementType = ScrollRect.MovementType.Clamped;
+
+        var cb = CreateModalBtn(box, "Btn_Close", closeTxt, new Color(0.14f, 0.19f, 0.26f, 1f));
         var cbr = cb.GetComponent<RectTransform>();
-        cbr.anchorMin = new Vector2(0.2f, 0); cbr.anchorMax = new Vector2(0.8f, 0); cbr.pivot = new Vector2(0.5f, 0);
-        cbr.sizeDelta = new Vector2(0, 90); cbr.anchoredPosition = new Vector2(0, 22);
+        cbr.anchorMin = new Vector2(0.18f, 0); cbr.anchorMax = new Vector2(0.82f, 0); cbr.pivot = new Vector2(0.5f, 0);
+        cbr.sizeDelta = new Vector2(0, 88); cbr.anchoredPosition = new Vector2(0, 24);
         dim.gameObject.SetActive(false);
         return (dim.gameObject, ct, cb);
     }
 
     private static (GameObject, TMP_Text, TMP_Text, Button) CreateDexModal(Transform p)
     {
-        var (dim, ct, cb) = CreateScrollModal(p, "Modal_Dex", "인사과 사건사고 기록부 (도감)", "기록부 닫기");
-        var prog = CreateText(ct, "Txt_Progress", "기록 열람률 0 / 0", 30, TextAlignmentOptions.Center);
+        var (dim, ct, cb) = CreateScrollModal(p, "Modal_Dex", "HR-ARCHIVE // INCIDENT CODEX", "인사과 사건사고 기록부 (도감)", "기록부 닫기", ColTagAmber);
+        var prog = CreateText(ct, "Txt_Progress", "기록 열람률 0 / 0", 30, TextAlignmentOptions.Left);
+        prog.fontStyle = FontStyles.Bold;
         prog.color = new Color(0.98f, 0.85f, 0.45f, 1f);
-        prog.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        var body = CreateText(ct, "Txt_Body", "", 28, TextAlignmentOptions.TopLeft);
-        body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        prog.margin = new Vector4(6f, 4f, 6f, 4f);
+
+        var body = CreateText(ct, "Txt_Body", "", 27, TextAlignmentOptions.TopLeft);
+        body.lineSpacing = 14f;
+        body.margin = new Vector4(6f, 4f, 6f, 4f);
         return (dim, prog, body, cb);
     }
 
-    private static (GameObject, TMP_Text, Button) CreateSimpleTextModal(Transform p, string n, string title, string closeTxt)
+    private static (GameObject, TMP_Text, Button) CreateSimpleTextModal(Transform p, string n, string codeTag, string title, string closeTxt, Color accent)
     {
-        var (dim, ct, cb) = CreateScrollModal(p, n, title, closeTxt);
-        var body = CreateText(ct, "Txt_Body", "", 30, TextAlignmentOptions.TopLeft);
+        var (dim, ct, cb) = CreateScrollModal(p, n, codeTag, title, closeTxt, accent);
+        var body = CreateText(ct, "Txt_Body", "", 29, TextAlignmentOptions.TopLeft);
         body.lineSpacing = 14f;
-        body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        body.margin = new Vector4(6f, 4f, 6f, 4f);
         return (dim, body, cb);
+    }
+
+    private static Slider CreateVisibleSlider(Transform parent, string name, float min, float max, float val)
+    {
+        var slGo = new GameObject(name, typeof(RectTransform), typeof(Slider), typeof(LayoutElement));
+        slGo.transform.SetParent(parent, false);
+        slGo.GetComponent<LayoutElement>().preferredHeight = 56;
+
+        var bg = CreatePanel(slGo.transform, "Background", new Color(0.18f, 0.21f, 0.26f, 1f));
+        SetStretch(bg, 0, 16, 0, 16);
+
+        var fillArea = CreatePanel(slGo.transform, "Fill Area", Color.clear);
+        SetStretch(fillArea, 6, 16, 6, 16);
+        var fill = CreatePanel(fillArea, "Fill", new Color(0.32f, 0.68f, 0.94f, 1f));
+        SetStretch(fill, 0, 0, 0, 0);
+
+        var handleArea = CreatePanel(slGo.transform, "Handle Slide Area", Color.clear);
+        SetStretch(handleArea, 18, 0, 18, 0);
+        var handle = CreatePanel(handleArea, "Handle", new Color(0.95f, 0.97f, 1f, 1f));
+        handle.sizeDelta = new Vector2(36, 48);
+
+        var sl = slGo.GetComponent<Slider>();
+        sl.fillRect = fill; sl.handleRect = handle; sl.targetGraphic = handle.GetComponent<Image>();
+        sl.minValue = min; sl.maxValue = max; sl.value = val;
+        return sl;
     }
 
     private static (GameObject, Slider, Toggle, Button, Button) CreateSettingsModal(Transform p)
     {
-        var (dim, ct, cb) = CreateScrollModal(p, "Modal_Settings", "업무 단말기 환경설정", "설정 저장");
-        CreateText(ct, "Lbl_Spd", "보고서 출력 지연 시간 (왼쪽: 빠름 / 오른쪽: 느림)", 28, TextAlignmentOptions.Left)
-            .gameObject.AddComponent<LayoutElement>().preferredHeight = 45;
+        var (dim, ct, cb) = CreateScrollModal(p, "Modal_Settings", "SYS-CONFIG // TERMINAL PREFERENCES", "업무 단말기 환경설정", "설정 저장", ColTagBlue);
 
-        var slGo = new GameObject("Slider_Speed", typeof(RectTransform), typeof(Image), typeof(Slider), typeof(LayoutElement));
-        slGo.transform.SetParent(ct, false);
-        slGo.GetComponent<Image>().color = new Color(0.2f, 0.22f, 0.26f, 1f);
-        slGo.GetComponent<LayoutElement>().preferredHeight = 50;
-        var sl = slGo.GetComponent<Slider>(); sl.minValue = 0.005f; sl.maxValue = 0.04f; sl.value = 0.02f;
+        CreateText(ct, "Lbl_Spd", "보고서 타자기 출력 속도 (왼쪽: 빠름 / 오른쪽: 느림)", 26, TextAlignmentOptions.Left)
+            .gameObject.AddComponent<LayoutElement>().preferredHeight = 42;
+        var sl = CreateVisibleSlider(ct, "Slider_Speed", 0.005f, 0.04f, 0.02f);
+
+        CreateText(ct, "Lbl_FontScale", "보고서 및 UI 글자 크기 배율 (80% ~ 135%)", 26, TextAlignmentOptions.Left)
+            .gameObject.AddComponent<LayoutElement>().preferredHeight = 42;
+        CreateVisibleSlider(ct, "Slider_FontScale", 0.80f, 1.35f, 1.00f);
+
+        var presetRow = CreatePanel(ct, "FontPresetRow", Color.clear);
+        presetRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 74;
+        var phlg = presetRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+        phlg.spacing = 12; phlg.childControlWidth = true; phlg.childControlHeight = true;
+        phlg.childForceExpandWidth = true; phlg.childForceExpandHeight = true;
+        CreateModalBtn(presetRow, "Btn_FontSmall",  "작게 (85%)",  new Color(0.14f, 0.17f, 0.22f, 1f));
+        CreateModalBtn(presetRow, "Btn_FontNormal", "기본 (100%)", new Color(0.16f, 0.24f, 0.34f, 1f));
+        CreateModalBtn(presetRow, "Btn_FontLarge",  "크게 (122%)", new Color(0.14f, 0.17f, 0.22f, 1f));
+
+        var preview = CreateText(ct, "Txt_FontPreview", "현재 글자 배율: <b>100%</b>  (미리보기: 야간 수칙을 반드시 준수하십시오)", 25, TextAlignmentOptions.Left);
+        preview.color = new Color(0.98f, 0.86f, 0.45f, 1f);
+        preview.gameObject.AddComponent<LayoutElement>().preferredHeight = 72;
 
         var tgGo = new GameObject("Toggle_Colorblind", typeof(RectTransform), typeof(Image), typeof(Toggle), typeof(LayoutElement));
         tgGo.transform.SetParent(ct, false);
-        tgGo.GetComponent<Image>().color = new Color(0.16f, 0.18f, 0.22f, 1f);
-        tgGo.GetComponent<LayoutElement>().preferredHeight = 80;
+        tgGo.GetComponent<Image>().color = new Color(0.14f, 0.18f, 0.23f, 1f);
+        tgGo.GetComponent<LayoutElement>().preferredHeight = 78;
         var tg = tgGo.GetComponent<Toggle>();
-        var tgTxt = CreateText(tgGo.transform, "Label", "  [체크] 색약 접근성 모드 (고대비 강조색)", 28, TextAlignmentOptions.Left);
-        SetStretch(tgTxt.rectTransform, 16, 8, 16, 8);
+        var tgTxt = CreateText(tgGo.transform, "Label", "  [체크] 색약 접근성 모드 (고대비 강조색)", 26, TextAlignmentOptions.Left);
+        SetStretch(tgTxt.rectTransform, 18, 6, 18, 6);
 
         var resetBtn = CreateModalBtn(ct, "Btn_Reset", "모든 근무 기록 및 도감 초기화", new Color(0.35f, 0.10f, 0.12f, 1f));
-        resetBtn.gameObject.AddComponent<LayoutElement>().preferredHeight = 85;
+        resetBtn.gameObject.AddComponent<LayoutElement>().preferredHeight = 82;
 
         return (dim, sl, tg, resetBtn, cb);
     }

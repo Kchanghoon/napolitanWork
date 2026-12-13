@@ -195,6 +195,7 @@ namespace Napolitan.Core.Engine
                 var moveRuleNode = Bundle.tables.Scripts.FirstOrDefault(s =>
                     s.trigger == "MOVE_RULE" &&
                     !State.seen.Contains(s.scriptID) &&
+                    RuleConsistencyGuard.IsScriptAllowedByActiveRules(s, State, Bundle) &&
                     CondEvaluator.Evaluate(s.cond, State, Bundle));
 
                 if (moveRuleNode != null)
@@ -226,7 +227,7 @@ namespace Napolitan.Core.Engine
 
                     if (_rng.Next(100) < routeRow.chance && !string.IsNullOrEmpty(routeRow.poolID))
                     {
-                        string drawnId = _drawer.Draw(routeRow.poolID);
+                        string drawnId = RuleConsistencyGuard.DrawConsistentScript(_drawer, routeRow.poolID, State, Bundle);
                         if (!string.IsNullOrEmpty(drawnId))
                         {
                             PlayScriptById(drawnId);
@@ -266,7 +267,7 @@ namespace Napolitan.Core.Engine
             _postNodeQueue.Enqueue(() => Step8_MoveEndAndGlobal());
 
             var enterNode = Bundle.tables.Scripts
-                .Where(s => s.trigger == "ENTER" && s.roomID == roomID && CondEvaluator.Evaluate(s.cond, State, Bundle))
+                .Where(s => s.trigger == "ENTER" && s.roomID == roomID && RuleConsistencyGuard.IsScriptAllowedByActiveRules(s, State, Bundle) && CondEvaluator.Evaluate(s.cond, State, Bundle))
                 .OrderByDescending(s => s.priority ?? 0)
                 .FirstOrDefault();
 
@@ -419,7 +420,7 @@ namespace Napolitan.Core.Engine
                 foreach (var sid in candidates)
                 {
                     if (!Bundle.ScriptMap.TryGetValue(sid, out var node)) continue;
-                    if (CondEvaluator.Evaluate(node.cond, State, Bundle))
+                    if (RuleConsistencyGuard.IsScriptAllowedByActiveRules(node, State, Bundle) && CondEvaluator.Evaluate(node.cond, State, Bundle))
                     {
                         PlayScriptNode(node);
                         return;
@@ -498,7 +499,7 @@ namespace Napolitan.Core.Engine
                 var drawOp = EffectParser.Parse(node.effect).FirstOrDefault(o => o.Type == EffectType.Draw);
                 if (!string.IsNullOrEmpty(drawOp.TargetId))
                 {
-                    string drawnId = _drawer.Draw(drawOp.TargetId);
+                    string drawnId = RuleConsistencyGuard.DrawConsistentScript(_drawer, drawOp.TargetId, State, Bundle);
                     PlayScriptById(drawnId);
                     return;
                 }
@@ -525,7 +526,7 @@ namespace Napolitan.Core.Engine
         private void RunGlobalChecks(Action onComplete)
         {
             var globalNode = Bundle.tables.Scripts
-                .Where(s => s.trigger == "GLOBAL" && CondEvaluator.Evaluate(s.cond, State, Bundle))
+                .Where(s => s.trigger == "GLOBAL" && RuleConsistencyGuard.IsScriptAllowedByActiveRules(s, State, Bundle) && CondEvaluator.Evaluate(s.cond, State, Bundle))
                 .OrderByDescending(s => s.priority ?? 0)
                 .FirstOrDefault();
 
@@ -666,7 +667,7 @@ namespace Napolitan.Core.Engine
         private void TriggerHook(string hookName)
         {
             var hookNodes = Bundle.tables.Scripts
-                .Where(s => s.trigger == "HOOK" && s.hook == hookName && CondEvaluator.Evaluate(s.cond, State, Bundle))
+                .Where(s => s.trigger == "HOOK" && s.hook == hookName && RuleConsistencyGuard.IsScriptAllowedByActiveRules(s, State, Bundle) && CondEvaluator.Evaluate(s.cond, State, Bundle))
                 .OrderByDescending(s => s.priority ?? 0)
                 .ToList();
 
@@ -685,7 +686,7 @@ namespace Napolitan.Core.Engine
                     if (hn.effect.Contains("DRAW:"))
                     {
                         var drawOp = EffectParser.Parse(hn.effect).FirstOrDefault(o => o.Type == EffectType.Draw);
-                        string drawnId = _drawer.Draw(drawOp.TargetId);
+                        string drawnId = RuleConsistencyGuard.DrawConsistentScript(_drawer, drawOp.TargetId, State, Bundle);
                         if (!string.IsNullOrEmpty(drawnId) && Bundle.ScriptMap.TryGetValue(drawnId, out var dn))
                         {
                             EmitText(dn.kind, TextFormatter.Format(dn.text, State, Bundle), dn.fx);
