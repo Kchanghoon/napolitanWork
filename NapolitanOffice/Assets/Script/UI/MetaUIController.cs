@@ -90,19 +90,18 @@ namespace Napolitan.UI
                 var saved = MetaSaveManager.LoadAutoRun();
                 if (saved != null && _repo.GetTheme(saved.themeID) is ThemeBundle b)
                 {
-                    txtContinueInfo.text = $"이어하기 ({b.theme.title} · {saved.FormatTime()})";
+                    txtContinueInfo.text = $"{b.theme.title}\n<size=22><color=#94A3B8>이어쓰기 ({saved.FormatTime()})</color></size>";
                 }
                 else
                 {
-                    txtContinueInfo.text = "이어하기 (저장된 기록)";
+                    txtContinueInfo.text = "외근 일지 이어쓰기";
                 }
             }
             else
             {
-                txtContinueInfo.text = "이어하기 (저장 기록 없음)";
+                txtContinueInfo.text = "미결재 일지 없음";
             }
         }
-
         // ─── 1. 테마 선택 및 새 게임 시작 ───
         private void OpenThemeSelectModal()
         {

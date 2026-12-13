@@ -231,12 +231,11 @@ namespace Napolitan.UI
 
             if (bundle.RoomMap.TryGetValue(st.currentRoom, out var room))
             {
-                txtRoomName.text = room.name;
+                txtRoomName.text = $"현장: {room.name}";
                 UpdateRoomBackground(room.bg);
             }
             txtTime.text = st.FormatTime();
-            txtAp.text = $"AP {st.ap}/{bundle.theme.apMax}";
-
+            txtAp.text = $"정신력 {_engine.State.ap}";
             if (_engine.Phase == EnginePhase.AwaitingUi)
             {
                 if (_engine.PendingUiCommand == "RULEBOOK")

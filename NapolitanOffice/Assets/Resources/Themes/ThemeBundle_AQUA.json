@@ -118,7 +118,7 @@
     ],
     "layer": "BASIC",
     "enterCond": null,
-    "bg": "BG_Lobby_Dark",
+    "bg": "bg_lobby",
     "shortDesc": null,
     "note": "허브"
    },
@@ -168,7 +168,7 @@
     ],
     "layer": "BASIC",
     "enterCond": null,
-    "bg": "BG_DeepTunnel",
+    "bg": "bg_tunnel",
     "shortDesc": null,
     "note": null
    },
@@ -181,7 +181,7 @@
     ],
     "layer": "BASIC",
     "enterCond": null,
-    "bg": "BG_MachineDoor",
+    "bg": "bg_pump",
     "shortDesc": null,
     "note": "클라이맥스 거점"
    },
