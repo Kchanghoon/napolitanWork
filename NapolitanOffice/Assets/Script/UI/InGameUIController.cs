@@ -91,7 +91,7 @@ namespace Napolitan.UI
             }
             if (imgCutscene != null)
                 imgCutscene.gameObject.SetActive(false);
-
+            FindAnyObjectByType<OfficeUpgradeUIController>()?.OnRunStarted(_engine);
             RefreshAllUI();
         }
 
@@ -233,6 +233,7 @@ namespace Napolitan.UI
             {
                 txtRoomName.text = $"현장: {room.name}";
                 UpdateRoomBackground(room.bg);
+                FindAnyObjectByType<OfficeUpgradeUIController>()?.OnRoomChanged(bundle.themeID, st.currentRoom, room.name, st.GetVisits(st.currentRoom));
             }
             txtTime.text = st.FormatTime();
             txtAp.text = $"정신력 {_engine.State.ap}";
@@ -310,6 +311,7 @@ namespace Napolitan.UI
             var sb = new StringBuilder();
             var st = _engine.State;
             var bundle = _engine.Bundle;
+            var upg = FindAnyObjectByType<OfficeUpgradeUIController>();
 
             for (int i = 0; i < st.activeRules.Count; i++)
             {
@@ -319,9 +321,11 @@ namespace Napolitan.UI
                 bool isMutated = st.mutatedRules.Contains(rId);
                 string rawBody = isMutated && !string.IsNullOrEmpty(rule.mutText) ? rule.mutText : rule.text;
                 string formatted = TextFormatter.Format(rawBody, st, bundle);
+                string mutTag = (isMutated && upg != null && upg.HasHighlighterActive) ? "<color=#F87171>[오염 의심]</color> " : "";
+                sb.AppendLine($"<b>{i + 1}.</b> {mutTag}{formatted}\n");
 
-                sb.AppendLine($"<b>{i + 1}.</b> {formatted}\n");
             }
+            if (upg != null) sb.Append(upg.BuildTrustCrossCheckFooter(bundle.themeID));
             txtRulebookBody.text = sb.ToString();
         }
 
@@ -394,6 +398,7 @@ namespace Napolitan.UI
             txtEndingBody.text = ending.body;
             txtEndingFooter.text = $"{ending.lastLine}\n\n{ending.sysText}\n<color=#FDE68A>{ending.resultHint}</color>";
             modalEnding.SetActive(true);
+            FindAnyObjectByType<OfficeUpgradeUIController>()?.OnRunEnded(_engine, ending);
         }
 
         private void UpdateRoomBackground(string bgKey)
